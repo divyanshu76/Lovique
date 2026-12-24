@@ -1,0 +1,13 @@
+# Everything here can be made again from the code beside it.
+node_modules/
+recordings/
+renders/
+assets/
+out/
+.remotion/
+*.log
+__pycache__/
+# Never: browser sign-ins, cookies, keys.
+profile*/
+*.cookies
+.env*

@@ -1,0 +1,22 @@
+{
+  "name": "lovique-promo",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "record": "node capture/record.mjs",
+    "audio": "python audio/score.py",
+    "studio": "remotion studio compositions/index.ts",
+    "render": "node capture/render.mjs"
+  },
+  "dependencies": {
+    "@remotion/cli": "^4.0.542",
+    "@remotion/fonts": "^4.0.542",
+    "@remotion/media": "^4.0.542",
+    "@types/react": "^19.1.9",
+    "playwright-core": "^1.66.1",
+    "react": "^19.1.1",
+    "react-dom": "^19.1.1",
+    "remotion": "^4.0.542",
+    "typescript": "^5.8.3"
+  }
+}

@@ -5,7 +5,7 @@ import next from "eslint-config-next";
 import nextTs from "eslint-config-next/typescript";
 
 const config = [
-  { ignores: [".next/**", "node_modules/**", "tools/**", "scripts/**"] },
+  { ignores: [".next/**", "node_modules/**", "tools/**", "scripts/**", "production/**"] },
   ...(Array.isArray(next) ? next : [next]),
   ...(Array.isArray(nextTs) ? nextTs : [nextTs]),
 ];
