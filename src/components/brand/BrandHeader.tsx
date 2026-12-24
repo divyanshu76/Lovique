@@ -33,7 +33,7 @@ export function BrandHeader() {
       </motion.div>
       <motion.button
         type="button"
-        className="link !text-sm"
+        className="btn btn-soft btn-small"
         variants={RISE}
         onClick={() => setHow(true)}
         aria-haspopup="dialog"

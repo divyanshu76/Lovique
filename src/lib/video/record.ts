@@ -13,12 +13,15 @@
  * So: MediaRecorder, fed by a stream whose frames this module pushes by
  * hand. `captureStream(0)` means the canvas emits nothing on its own; every
  * frame in the file is one this code asked for. Rendering is paced against
- * the wall clock and the film is sampled by elapsed *time* rather than by
- * frame number, so a slow machine drops frames instead of producing a
- * stretched eighteen seconds of someone else's film.
+ * the wall clock, and what is drawn is always one of the film's own five
+ * hundred and forty moments — the one that is due — so a slow machine skips
+ * some instead of producing a stretched eighteen seconds of someone else's
+ * film.
  */
 
-import { Film, FILM_SECONDS, type FilmOptions } from "./film";
+import { hushScenery } from "@/lib/render/pulse";
+import { Film, type FilmOptions } from "./film";
+import { FILM_FPS, FILM_FRAMES, FILM_SECONDS } from "./storyboard";
 
 /** Tried in order. The first the browser admits to is the one used. */
 const CODECS = [
@@ -74,6 +77,45 @@ function exportHeight(): number {
   return small ? 720 : 1080;
 }
 
+/**
+ * Resolves once the encoder is really taking frames.
+ *
+ * `start()` returns at once, but a hardware encoder can need more than a
+ * second before it accepts anything, and what it is given meanwhile is held
+ * back or lost. The `start` event is what says it is ready.
+ */
+function rolling(tape: MediaRecorder, track: CanvasCaptureMediaStreamTrack, atMost: number) {
+  return new Promise<void>((resolve) => {
+    let feed = 0;
+    const go = () => {
+      clearInterval(feed);
+      clearTimeout(limit);
+      resolve();
+    };
+    // Not every browser says so. None of them should be waited on for ever.
+    const limit = setTimeout(go, atMost);
+    tape.addEventListener("start", go, { once: true });
+    tape.start();
+    track.requestFrame();
+    feed = window.setInterval(() => track.requestFrame(), 100);
+  });
+}
+
+/** Run the encoder until it is awake, and throw the result away. */
+async function rehearse(stream: MediaStream, track: CanvasCaptureMediaStreamTrack, options: MediaRecorderOptions) {
+  try {
+    const tape = new MediaRecorder(stream, options);
+    await rolling(tape, track, 3000);
+    await new Promise<void>((resolve) => {
+      tape.onstop = () => resolve();
+      setTimeout(resolve, 1500);
+      tape.stop();
+    });
+  } catch {
+    // Only a rehearsal. If there is something wrong the real one will say so.
+  }
+}
+
 export function renderFilm(
   opts: FilmOptions,
   onProgress: (stage: Stage, fraction: number) => void,
@@ -91,29 +133,44 @@ export function renderFilm(
     }
 
     onProgress("preparing", 0);
-    const film = await Film.open(opts, exportHeight());
-    if (cancelled) {
-      film.dispose();
-      throw new Error(CANCELLED);
-    }
+    // The petals and butterflies wait: the encoder needs the machine.
+    const release = hushScenery();
+    let film: Film | null = null;
+    let stream: MediaStream | null = null;
+    let recorder: MediaRecorder | null = null;
+    let onHide: (() => void) | null = null;
 
     try {
+      film = await Film.open(opts, exportHeight());
+      if (cancelled) throw new Error(CANCELLED);
+      const movie = film;
+
       // A zero frame rate means the canvas never emits on its own.
-      const stream = film.canvas.captureStream(0);
+      stream = film.canvas.captureStream(0);
       const track = stream.getVideoTracks()[0] as CanvasCaptureMediaStreamTrack;
 
-      const recorder = new MediaRecorder(stream, {
+      const options: MediaRecorderOptions = {
         mimeType: format.mime,
-        videoBitsPerSecond: film.height >= 1000 ? 8_000_000 : 4_500_000,
-      });
+        // Enough for the letters to stay letters, and still a file that can
+        // be sent in a message.
+        videoBitsPerSecond: film.height >= 1000 ? 7_500_000 : 4_500_000,
+      };
+
+      // Everything involved is used once before it is needed, or it would all
+      // wake up during the opening second and take that second with it.
+      film.warmUp();
+      await rehearse(stream, track, options);
+      if (cancelled) throw new Error(CANCELLED);
+
+      const tape = (recorder = new MediaRecorder(stream, options));
       const chunks: BlobPart[] = [];
-      recorder.ondataavailable = (e) => {
+      tape.ondataavailable = (e) => {
         if (e.data.size > 0) chunks.push(e.data);
       };
 
       const ended = new Promise<void>((resolve, reject) => {
-        recorder.onstop = () => resolve();
-        recorder.onerror = () =>
+        tape.onstop = () => resolve();
+        tape.onerror = () =>
           reject(new Error("The browser stopped recording partway through."));
       });
 
@@ -121,8 +178,10 @@ export function renderFilm(
       // composed picture rather than on whatever the canvas happened to
       // contain.
       film.draw(0);
-      recorder.start();
-      track.requestFrame();
+      // A frame asked for during the rehearsal can still be on its way. Let it
+      // go by, or the film opens on two frames with one timestamp.
+      await new Promise((r) => setTimeout(r, 90));
+      await rolling(tape, track, 1200);
 
       /*
         Captured at a fixed cadence rather than once per animation frame.
@@ -134,10 +193,30 @@ export function renderFilm(
         some do not, and "mostly" is not a thing to ship. Thirty a second
         also costs the encoder less, which matters on the phone.
       */
-      const GAP = 1000 / 30;
+      const GAP = 1000 / FILM_FPS;
+      const last = FILM_FRAMES;
       let began = performance.now();
       let shot = began;
-      began = shot;
+      let drawn = 0;
+
+      // A page in the background gets no frames, but a recorder keeps running:
+      // the film would hold still for however long they were away and then
+      // jump. So both the tape and the clock stop, and pick up together.
+      let left = 0;
+      onHide = () => {
+        if (document.hidden) {
+          left = performance.now();
+          if (tape.state === "recording") tape.pause();
+        } else if (left) {
+          const away = performance.now() - left;
+          began += away;
+          shot += away;
+          left = 0;
+          if (tape.state === "paused") tape.resume();
+        }
+      };
+      document.addEventListener("visibilitychange", onHide);
+      if (document.hidden) onHide();
 
       await new Promise<void>((resolve, reject) => {
         let raf = 0;
@@ -146,43 +225,36 @@ export function renderFilm(
           reject(new Error(CANCELLED));
         };
         const step = () => {
-          if (cancelled) {
-            cancelAnimationFrame(raf);
-            reject(new Error(CANCELLED));
-            return;
-          }
-          const now = performance.now();
-          const t = (now - began) / 1000;
-          const room = now - shot >= GAP - 1.5;
-
-          if (t >= FILM_SECONDS) {
-            // Hold the closing frame back until it has a timestamp of its
-            // own, rather than stamping it on top of the one before.
-            if (!room) {
-              raf = requestAnimationFrame(step);
-              return;
-            }
-            film.draw(FILM_SECONDS);
-            track.requestFrame();
-            resolve();
-            return;
-          }
-
-          if (room) {
-            film.draw(t);
-            track.requestFrame();
-            shot = now;
-            onProgress("rendering", t / FILM_SECONDS);
-          }
           raf = requestAnimationFrame(step);
+          const now = performance.now();
+          const due = Math.min(last, Math.floor((now - began) / GAP));
+          // Never two within a few milliseconds of each other, or the muxer
+          // may give them the same timestamp.
+          if (left || due <= drawn || now - shot < GAP * 0.6) return;
+          try {
+            movie.draw(due / FILM_FPS);
+          } catch (err) {
+            cancelAnimationFrame(raf);
+            reject(err);
+            return;
+          }
+          track.requestFrame();
+          drawn = due;
+          shot = now;
+          onProgress("rendering", due / last);
+          if (due >= last) {
+            cancelAnimationFrame(raf);
+            // Give the closing frame a moment of its own before the tape stops.
+            setTimeout(resolve, GAP * 2);
+          }
         };
         raf = requestAnimationFrame(step);
       });
+      if (cancelled) throw new Error(CANCELLED);
 
       onProgress("finishing", 1);
-      recorder.stop();
+      tape.stop();
       await ended;
-      track.stop();
 
       const blob = new Blob(chunks, { type: format.mime.split(";")[0] });
       if (blob.size < 2048) {
@@ -193,7 +265,11 @@ export function renderFilm(
       }
       return { blob, format, seconds: FILM_SECONDS };
     } finally {
-      film.dispose();
+      if (onHide) document.removeEventListener("visibilitychange", onHide);
+      if (recorder && recorder.state !== "inactive") recorder.stop();
+      stream?.getTracks().forEach((t) => t.stop());
+      film?.dispose();
+      release();
     }
   })();
 

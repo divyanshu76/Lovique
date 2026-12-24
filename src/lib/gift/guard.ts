@@ -39,9 +39,76 @@ export function refund(key: string) {
   if (hit && hit.n > 0) hit.n -= 1;
 }
 
+/** Counters that nothing a client sends can choose the name of. */
+const SHARED = ["new:all", "pass:gift:"];
+const MOST_BUCKETS = 20_000;
+
+let sinceSweep = 0;
+
 function sweep(now: number) {
-  if (buckets.size < 500) return;
+  // Not on every arrival. Walking the whole list each time would make a flood
+  // of new callers cost far more than the requests themselves.
+  if (++sinceSweep < 500) return;
+  sinceSweep = 0;
   for (const [k, v] of buckets) if (v.until < now) buckets.delete(k);
+  // A new forged address on every request makes a new counter every time.
+  // The oldest of those are let go rather than allowed to fill the memory,
+  // but never the shared ones, which are the ones that hold.
+  if (buckets.size <= MOST_BUCKETS) return;
+  for (const k of buckets.keys()) {
+    if (buckets.size <= MOST_BUCKETS * 0.9) break;
+    if (!SHARED.some((s) => k.startsWith(s))) buckets.delete(k);
+  }
+}
+
+/**
+ * How many gifts this process will store in an hour, whoever is asking.
+ *
+ * The per-caller limit rests on a header, and a header can be made up. This
+ * one rests on nothing, so it is what actually bounds the storage bill.
+ */
+export function newGiftCeiling(): number {
+  const n = Number(process.env.GIFT_MAX_PER_HOUR);
+  return Number.isInteger(n) && n > 0 ? n : 200;
+}
+
+export class TooLarge extends Error {}
+
+/**
+ * Read a form, and stop the moment it is larger than it is allowed to be.
+ *
+ * Content-Length is only what the sender says, and a chunked request does
+ * not say. So the bytes themselves are counted on their way past, and the
+ * reading is abandoned at the limit instead of after it.
+ */
+export async function boundedForm(req: Request, max: number): Promise<FormData> {
+  const declared = Number(req.headers.get("content-length") ?? "");
+  if (Number.isFinite(declared) && declared > max) throw new TooLarge();
+  if (!req.body) throw new Error("empty");
+
+  let seen = 0;
+  let over = false;
+  const counted = req.body.pipeThrough(
+    new TransformStream<Uint8Array, Uint8Array>({
+      transform(chunk, controller) {
+        seen += chunk.byteLength;
+        if (seen > max) {
+          over = true;
+          controller.error(new TooLarge());
+          return;
+        }
+        controller.enqueue(chunk);
+      },
+    }),
+  );
+  try {
+    return await new Response(counted, {
+      headers: { "content-type": req.headers.get("content-type") ?? "" },
+    }).formData();
+  } catch (err) {
+    // Whatever the parser made of being cut off, the reason is this one.
+    throw over ? new TooLarge() : err;
+  }
 }
 
 /**

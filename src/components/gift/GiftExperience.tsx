@@ -4,269 +4,365 @@
  * Opening the letter.
  *
  * One GSAP timeline runs the whole thing, because every part of it waits on
- * the part before: the seal cannot break while the flap is down, the letter
- * cannot come out until the flap is up, and the portrait must not begin
- * assembling until the letter is open and still.
+ * the part before: the flap cannot lift until the wax gives, the letter cannot
+ * come out until the flap is up, and the portrait must not begin until the
+ * letter has been read.
  *
- * Two things here are deliberate and were both learned the hard way.
+ * All three stages are mounted from the start and stacked on one grid cell, so
+ * nothing is being built while something is being watched. The time a recipient
+ * spends with the envelope is time the portrait engine can spend getting
+ * ready; if it still is not ready when the letter is put down, the sequence
+ * waits for it here rather than uncovering an empty frame.
  *
- * First, all three stages are mounted from the start and stacked on one
- * grid cell; the timeline moves between them. Mounting them as the sequence
- * reached them meant GSAP built tweens against elements that did not exist
- * yet, and — worse — the scene change re-ran the effect that owned the
- * timeline and tore it down mid-flight. It also wastes the best thing about
- * an envelope: the thirty seconds a recipient spends opening it are thirty
- * seconds the portrait engine can spend building its atlas.
- *
- * Second, the timeline is keyed to a run counter rather than to the scene,
- * so nothing that happens *during* the sequence can restart or cancel it.
- *
- * The portrait is passed in rather than built here. It is the one thing on
- * the page that already worked, and the point of the sequence is to arrive
- * at it untouched.
+ * The timeline is keyed to a run counter and nothing else, so no state that
+ * changes *during* the sequence can restart or cancel it. Everything it does is
+ * an inline style over a stylesheet that describes the sealed envelope, so
+ * going back to the beginning is a matter of taking those styles off.
  */
 
-import {
-  useCallback,
-  useEffect,
-  useLayoutEffect,
-  useRef,
-  useState,
-  type ReactNode,
-} from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import gsap from "gsap";
 import { Envelope } from "@/components/envelope/Envelope";
 import { Letter } from "@/components/envelope/Letter";
+import { PortraitStage } from "@/components/live-preview/PortraitStage";
 import { Button, ReplayIcon } from "@/components/ui/Button";
 import { prefersStill } from "@/components/ui/motion";
+import type { PortraitHandle } from "@/hooks/usePortrait";
 import { shown, type GiftConfig } from "@/lib/gift/types";
 import { TIMING } from "@/lib/typography-engine/timeline";
 
-/** The middle of each wax fragment, so each is shoved the way it faces. */
-const SHARD_BEARING = [0.12, 1.12, 2.37, 3.52, 4.6];
+/**
+ * Where to pick the portrait's own film up.
+ *
+ * TIMING.reveal[0] is the instant the words begin gathering out of the dark; a
+ * little past it there is already something on the screen. Its first four
+ * seconds are a word being typed over black, which is right when the page is
+ * the picture and wrong when something has just been uncovered.
+ */
+const PICK_UP = TIMING.reveal[0] + 0.9;
+
+/** Long enough to read it, short enough not to strand anyone who has. */
+const readingTime = (text: string) => Math.min(15, Math.max(4, 2.2 + text.length / 19));
+
+const TOUCHED = [
+  "[data-envelope]", "[data-env-body]", "[data-env-ground]", "[data-letter]", "[data-seal]",
+  "[data-flap]", ".flap-strip", ".env-front", ".env-inside", ".env-cast", ".env-hand",
+  ".flap-dim", ".wax-whole", ".wax-shard", ".wax-under", ".wax-glint i",
+  "[data-letter-stage]", "[data-letter-open]", "[data-letter-real]", "[data-letter-folds]",
+  "[data-fold]", ".fold-shade", "[data-on]", "[data-portrait-stage]",
+].join(",");
+
+type Phase = "sealed" | "opening" | "letter" | "waiting" | "portrait";
 
 export function GiftExperience({
   gift,
   portrait,
-  onReveal,
-  onReplay,
+  description,
 }: {
   gift: GiftConfig;
-  portrait: ReactNode;
-  /** Hands over, naming where in the portrait's film to pick it up. */
-  onReveal: (atSeconds: number) => void;
-  onReplay?: () => void;
+  portrait: PortraitHandle;
+  /** What the picture is, for screen readers. */
+  description: string;
 }) {
   const [run, setRun] = useState(0);
-  const [broken, setBroken] = useState(false);
-  const [done, setDone] = useState(false);
+  const [phase, setPhase] = useState<Phase>("sealed");
   const root = useRef<HTMLDivElement>(null);
   const timeline = useRef<gsap.core.Timeline | null>(null);
+  const entrance = useRef<gsap.core.Tween | null>(null);
 
-  // Held in a ref so a parent that passes a fresh callback each render
-  // cannot restart the sequence underneath the person watching it.
-  const reveal = useRef(onReveal);
-  // Declared before the timeline effect below, and effects run in the order
-  // they are written, so the timeline never reads a stale callback.
+  const { sleep, playFrom, animate, replay, state } = portrait;
+  // Read by the timeline when it gets there, not when it was built.
+  const ready = useRef(false);
   useEffect(() => {
-    reveal.current = onReveal;
-  });
+    ready.current = state.ready || state.failed !== null;
+    if (ready.current && phase === "waiting") timeline.current?.play();
+  }, [state.ready, state.failed, phase]);
 
-  /** Everything back to the sealed envelope, before paint. */
-  const reset = useCallback(() => {
+  // Behind a sealed envelope the picture has nobody to perform for.
+  useEffect(() => {
+    if (run === 0) sleep(true);
+  }, [run, sleep]);
+
+  const wipe = useCallback(() => {
     const scope = root.current;
-    if (!scope) return;
-    gsap.set(scope.querySelectorAll("[data-letter-stage], [data-portrait-stage]"), {
-      autoAlpha: 0,
-    });
-    gsap.set(scope.querySelectorAll("[data-envelope]"), {
-      autoAlpha: 1,
-      y: 0,
-      scale: 1,
-      clearProps: "transform",
-    });
-    gsap.set(scope.querySelectorAll("[data-flap]"), { "--flap": "0deg" });
-    gsap.set(scope.querySelectorAll("[data-letter]"), { yPercent: 0, z: 4 });
-    gsap.set(scope.querySelectorAll(".wax-shard"), {
-      autoAlpha: 1,
-      x: 0,
-      y: 0,
-      rotate: 0,
-    });
+    if (scope) gsap.set(scope.querySelectorAll(TOUCHED), { clearProps: "all" });
   }, []);
 
-  useLayoutEffect(reset, [reset]);
-
-  const open = useCallback(() => {
-    if (run > 0) return;
-    setBroken(true);
-    setRun(1);
+  // --- arriving ---------------------------------------------------------------
+  useLayoutEffect(() => {
+    if (run !== 0 || !root.current || prefersStill()) return;
+    const ctx = gsap.context(() => {
+      entrance.current = gsap.from("[data-env-body]", {
+        autoAlpha: 0,
+        y: 54,
+        rotationX: 26,
+        rotationZ: -2.6,
+        scale: 0.94,
+        transformPerspective: 1300,
+        duration: 1.5,
+        ease: "power3.out",
+        clearProps: "all",
+      });
+      gsap.from("[data-env-ground]", { opacity: 0, scale: 0.8, duration: 1.5, ease: "power2.out" });
+    }, root);
+    return () => ctx.revert();
   }, [run]);
 
+  const open = useCallback(() => {
+    setRun((n) => (n === 0 ? 1 : n));
+    setPhase((p) => (p === "sealed" ? "opening" : p));
+  }, []);
+
+  // --- opening ------------------------------------------------------------------
   useEffect(() => {
-    if (run === 0 || !root.current) return;
     const scope = root.current;
-    const still = prefersStill();
+    if (run === 0 || !scope) return;
+    const $ = <T extends Element = HTMLElement>(s: string) => scope.querySelector<T>(s)!;
+    const top = scope.getBoundingClientRect().top + window.scrollY;
+    const toTop = (behavior: ScrollBehavior) => window.scrollTo({ top, behavior });
+
+    /** The hand-over. Held here for as long as the picture needs. */
+    const waitForPicture = () => {
+      if (ready.current) return;
+      timeline.current?.pause();
+      setPhase("waiting");
+    };
+    const reveal = () => {
+      toTop("instant");
+      sleep(false);
+      playFrom(PICK_UP);
+    };
 
     const ctx = gsap.context(() => {
-      /*
-        Where to pick the film up.
+      const tl = gsap.timeline({
+        defaults: { ease: "power2.inOut" },
+        onComplete: () => setPhase("portrait"),
+      });
+      timeline.current = tl;
 
-        TIMING.reveal[0] is the instant the words begin gathering out of the
-        dark; a little past it there is already a face forming. Landing
-        there means the uncovering lands on a picture assembling itself,
-        which is the thing the envelope was built to lead to — rather than
-        on the title card, which is black.
-      */
-      const PICK_UP = TIMING.reveal[0] + 0.9;
-
-      const finish = () => setDone(true);
-
-      if (still) {
-        // Everything arrives; nothing travels.
-        gsap.set("[data-flap]", { "--flap": "-166deg" });
-        gsap.set(".wax-shard", { autoAlpha: 0 });
-        gsap.set("[data-envelope]", { autoAlpha: 0 });
-        gsap.set("[data-portrait-stage]", { autoAlpha: 1 });
-        reveal.current(PICK_UP);
-        finish();
+      if (prefersStill()) {
+        // Everything arrives; nothing travels. And nothing moves on by itself:
+        // the letter stays until it is put down.
+        tl.to("[data-envelope]", { autoAlpha: 0, duration: 0.25, ease: "none" })
+          .to("[data-letter-stage]", { autoAlpha: 1, duration: 0.3, ease: "none" })
+          .add(() => setPhase("letter"))
+          .addPause()
+          .addLabel("on")
+          .add(waitForPicture)
+          .to("[data-letter-stage]", { autoAlpha: 0, duration: 0.25, ease: "none" })
+          .add(reveal)
+          .to("[data-portrait-stage]", { autoAlpha: 1, duration: 0.3, ease: "none" });
         return;
       }
 
-      const tl = gsap.timeline({ defaults: { ease: "power2.inOut" }, onComplete: finish });
-      timeline.current = tl;
+      toTop("smooth");
+      const throwBy = (reach: number) => ({
+        x: (_i: number, el: HTMLElement) => Math.cos(Number(el.dataset.bearing)) * reach,
+        y: (_i: number, el: HTMLElement) => Math.sin(Number(el.dataset.bearing)) * reach,
+      });
+      const u = $("[data-seal]").offsetWidth / 100;
+      // How far down it has to come for the open flap to clear the top.
+      const env = $(".env");
+      const headroom = env.getBoundingClientRect().top + window.scrollY - top;
+      const room = Math.max(26, env.offsetHeight * 0.69 + 18 - headroom);
 
-      // 1 — the envelope takes the knock, and the wax gives.
-      tl.to("[data-envelope]", { scale: 1.03, duration: 0.22, ease: "power2.out" })
-        .to("[data-envelope]", { scale: 1, duration: 0.5, ease: "elastic.out(1, 0.5)" }, "<0.1")
-        /*
-          The break, in two parts, because that is how a seal gives way: it
-          cracks and the pieces are shoved apart, and only then do they
-          drop. Doing both in one tween makes them drift off like smoke.
-        */
+      // 1 — closer. The hand is already reaching for it.
+      tl.to("[data-env-body], [data-env-ground]", { scale: 1.07, y: 26, duration: 1.15, ease: "power2.inOut" }, 0)
+        .to("[data-on='open']", { autoAlpha: 0, y: 14, duration: 0.45, ease: "power2.in" }, 0)
+
+        // 2 — the light finds the wax.
+        .to(".wax-glint i", { xPercent: 520, duration: 0.95, ease: "power1.inOut" }, 0.45)
+
+        // 3 — and it gives. A crack first, with nothing going anywhere; then
+        // the pieces are let go of, and gravity has them.
+        .to("[data-seal]", { scale: 0.95, duration: 0.16, ease: "power2.in" }, 1.28)
+        .set(".wax-whole", { autoAlpha: 0 }, 1.44)
+        .set(".wax-shard", { autoAlpha: 1 }, 1.44)
+        .to("[data-seal]", { scale: 1, duration: 0.3, ease: "power3.out" }, 1.44)
+        .to(".wax-shard", { ...throwBy(4.5 * u), rotation: (i: number) => (i % 2 ? 3 : -4), duration: 0.2, ease: "power4.out" }, 1.44)
+        .to(".wax-under", { opacity: 0, duration: 0.4, ease: "power2.out" }, 1.7)
         .to(
           ".wax-shard",
           {
-            x: (i: number) => Math.cos(SHARD_BEARING[i] ?? 0) * (11 + i * 2.4),
-            y: (i: number) => Math.sin(SHARD_BEARING[i] ?? 0) * (11 + i * 2.4),
-            rotate: (i: number) => (i % 2 ? 1 : -1) * (5 + i * 3),
-            duration: 0.26,
-            ease: "power4.out",
-            stagger: 0.012,
+            x: (_i: number, el: HTMLElement) => Math.cos(Number(el.dataset.bearing)) * 46 * u,
+            duration: 0.95,
+            ease: "power1.out",
+            stagger: 0.035,
           },
-          "<",
+          1.72,
         )
-        // Then gravity has them.
         .to(
           ".wax-shard",
           {
-            x: (i: number) => Math.cos(SHARD_BEARING[i] ?? 0) * (26 + i * 6),
-            y: (i: number) => 54 + i * 11,
-            rotate: (i: number) => (i % 2 ? 1 : -1) * (46 + i * 17),
-            autoAlpha: 0,
+            y: (i: number, el: HTMLElement) => (Math.sin(Number(el.dataset.bearing)) * 20 + 190 + i * 16) * u,
+            rotation: (i: number) => (i % 2 ? 1 : -1) * (70 + i * 24),
             duration: 0.95,
             ease: "power2.in",
-            stagger: 0.04,
+            stagger: 0.035,
           },
-          ">-0.05",
+          1.72,
         )
+        .to(".wax-shard", { autoAlpha: 0, duration: 0.3, ease: "none", stagger: 0.035 }, 2.38);
 
-        // 2 — the flap lets go and folds back over the crease.
-        .to("[data-flap]", { "--flap": "-166deg", duration: 1.15, ease: "power3.inOut" }, "-=0.45")
-
-        // 3 — the letter is drawn out, rising toward the viewer as it comes.
-        // Slowly: this is the moment the whole sequence exists for.
-        .fromTo(
-          "[data-letter]",
-          { yPercent: 0, z: 4 },
-          { yPercent: -62, z: 44, duration: 1.5, ease: "power2.inOut" },
-          "-=0.3",
+      // 4 — the flap, back over its own fold. The hinge leads and the rest of
+      // the sheet trails after it, so it bends on the way up and is still
+      // straightening once it is there.
+      const lift = 1.95;
+      const strips = gsap.utils.toArray<HTMLElement>(".flap-strip");
+      tl.to(strips[0], { rotationX: 172, duration: 1.45, ease: "power2.inOut" }, lift);
+      tl.to(
+        strips.slice(1),
+        { rotationX: (i: number) => -(5 + i * 1.7), duration: 0.62, ease: "sine.out" },
+        lift,
+      )
+        .to(
+          strips.slice(1),
+          { rotationX: (i: number) => 1.1 + i * 0.5, duration: 0.85, ease: "sine.inOut" },
+          lift + 0.62,
         )
-        // It hangs there a moment, half out, the way a letter does.
-        .to({}, { duration: 0.4 })
+        .to(strips.slice(1), { rotationX: 0.7, duration: 0.7, ease: "sine.out" }, lift + 1.47)
+        .to(strips[0], { rotationX: 176, duration: 0.7, ease: "sine.out" }, lift + 1.45)
+        // Its lining comes round out of its own shade and into the light.
+        .set(".flap-dim", { opacity: 0.42 }, lift)
+        .to(".flap-dim", { opacity: 0, duration: 0.8, ease: "sine.out" }, lift + 0.72)
+        // Room above for the flap to stand up in, and the letter after it.
+        .to("[data-env-body], [data-env-ground]", { y: room, duration: 1.3, ease: "sine.inOut" }, lift - 0.15)
+        .to(".env-cast", { opacity: 0, scaleY: 1.12, transformOrigin: "50% 0", duration: 0.65, ease: "power1.out" }, lift + 0.05)
+        // Edge-on, there is nothing of it to see: the moment to go from being
+        // in front of the letter to being behind it.
+        .set("[data-flap]", { zIndex: 1 }, lift + 0.745);
 
-        // 4 — the envelope has done its work and stands down.
-        .to("[data-envelope]", { autoAlpha: 0, y: 52, scale: 0.93, duration: 0.85, ease: "power2.in" })
+      // 5 — the letter, drawn slowly up out of the pocket it is still inside.
+      const rise = lift + 1.2;
+      tl.to("[data-letter]", { yPercent: -10, duration: 0.5, ease: "sine.inOut" }, rise)
+        .to("[data-letter]", { yPercent: -74, rotation: -0.7, duration: 1.5, ease: "power2.inOut" }, rise + 0.42)
+        .to("[data-env-body], [data-env-ground]", { y: room + 34, duration: 1.7, ease: "power1.inOut" }, rise + 0.2);
 
-        // 5 — the letter opens, from its middle crease outward.
-        .fromTo(
-          "[data-letter-stage]",
-          { autoAlpha: 0, scaleY: 0.34, y: 26 },
-          {
-            autoAlpha: 1,
-            scaleY: 1,
-            y: 0,
-            duration: 1,
-            ease: "power3.out",
-            transformOrigin: "50% 50%",
-          },
-          "-=0.5",
+      // 6 — the envelope has done its work and is lowered away.
+      const away = rise + 1.75;
+      tl.to(
+        ".env-front, .env-inside, [data-flap]",
+        { y: "+=190", opacity: 0, duration: 0.95, ease: "power2.in" },
+        away,
+      ).to("[data-env-ground]", { opacity: 0, duration: 0.6, ease: "power1.in" }, away);
+
+      // 7 — the same sheet, now in the hand. The folded letter takes over from
+      // exactly where the other one was, whatever size either happens to be.
+      const swap = away + 0.86;
+      const takeOver = () => {
+        const a = $("[data-letter]").getBoundingClientRect();
+        const b = $("[data-fold='mid']").getBoundingClientRect();
+        gsap.set("[data-letter-open]", {
+          x: a.left + a.width / 2 - b.left - b.width / 2,
+          y: a.top + a.height / 2 - b.top - b.height / 2,
+          scaleX: a.width / b.width,
+          scaleY: a.height / b.height,
+        });
+      };
+      tl.set("[data-fold='top']", { rotationX: -180, transformPerspective: 1300 }, 0)
+        .set("[data-fold='low']", { rotationX: 180, transformPerspective: 1300 }, 0)
+        .set("[data-letter-real]", { autoAlpha: 0 }, 0)
+        .set("[data-letter-folds]", { autoAlpha: 1 }, 0)
+        .set("[data-on='letter']", { autoAlpha: 0 }, 0)
+        .add(takeOver, swap)
+        .to(
+          "[data-letter-open]",
+          { x: 0, y: 0, scaleX: 1, scaleY: 1, duration: 1.05, ease: "power2.inOut" },
+          swap + 0.001,
         )
-        .fromTo("[data-intro]", { autoAlpha: 0, y: 12 }, { autoAlpha: 1, y: 0, duration: 0.7 }, "-=0.55")
+        .set("[data-letter-stage]", { autoAlpha: 1 }, swap)
+        .set("[data-envelope]", { autoAlpha: 0 }, swap + 0.02);
 
-        // A beat to read it, then the page turns to the picture.
-        .to("[data-letter-stage]", { autoAlpha: 0, y: -26, duration: 0.8 }, "+=3.4")
-        .add(() => reveal.current(PICK_UP), "-=0.45")
+      // 8 — unfolded: the top away from you, then the bottom let down.
+      const unfold = swap + 0.42;
+      tl.to("[data-fold='top']", { rotationX: 0, duration: 1.05, ease: "power2.inOut" }, unfold)
+        .to("[data-fold='low']", { rotationX: 0, duration: 1.05, ease: "power2.inOut" }, unfold + 0.5)
+        .fromTo(".fold-top .fold-shade", { opacity: 0.34 }, { opacity: 0, duration: 0.6, ease: "sine.out" }, unfold + 0.5)
+        .fromTo(".fold-low .fold-shade", { opacity: 0.34 }, { opacity: 0, duration: 0.6, ease: "sine.out" }, unfold + 1)
+        // Flat now, and identical to the real one, which takes its place.
+        .set("[data-letter-real]", { autoAlpha: 1 })
+        .set("[data-letter-folds]", { autoAlpha: 0 })
+        .add(() => setPhase("letter"))
+        .to("[data-on='letter']", { autoAlpha: 1, duration: 0.5, ease: "power1.out" })
+
+        // Time to read it. Touching the letter stops the clock altogether.
+        .addLabel("reading")
+        .to({}, { duration: readingTime(shown(gift, "letterMessage")) })
+
+        // 9 — put down, and the picture is underneath.
+        .addLabel("on")
+        .add(waitForPicture)
+        .to("[data-letter-open], [data-on='letter']", { y: -34, autoAlpha: 0, duration: 0.7, ease: "power2.in" })
+        .add(reveal)
+        .set("[data-letter-stage]", { autoAlpha: 0 })
         .fromTo(
           "[data-portrait-stage]",
-          { autoAlpha: 0, y: 24 },
-          { autoAlpha: 1, y: 0, duration: 0.9, ease: "power3.out" },
-          "-=0.35",
+          { autoAlpha: 0, y: 26 },
+          { autoAlpha: 1, y: 0, duration: 1, ease: "power3.out" },
         );
     }, scope);
 
     return () => {
-      /*
-        Order matters here, and getting it wrong is what made replaying
-        unreliable. `revert` restores whatever the context touched, so a
-        reset performed before it is simply undone again a moment later.
-        Resetting inside the cleanup, after the revert, is the only point
-        where the sequence is guaranteed to be the last thing to have
-        written to these elements.
-      */
-      ctx.revert();
+      // Order matters. `revert` puts back whatever the context first saw, and
+      // only then can everything be wiped back to the stylesheet.
       timeline.current = null;
-      reset();
+      ctx.revert();
+      wipe();
     };
-  }, [run, reset]);
+    // `gift` is what is being opened; it does not change while it is.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [run, wipe, sleep, playFrom]);
+
+  /** Whoever touches the letter is reading it, and will say when they are done. */
+  const keepReading = useCallback(() => {
+    const tl = timeline.current;
+    if (tl && phase === "letter" && tl.time() < tl.labels.on) tl.pause();
+  }, [phase]);
+
+  const goOn = useCallback(() => {
+    timeline.current?.play("on");
+  }, []);
 
   const again = useCallback(() => {
-    timeline.current?.kill();
-    timeline.current = null;
-    setDone(false);
-    setBroken(false);
+    window.scrollTo({ top: 0, behavior: "instant" });
+    setPhase("sealed");
     setRun(0);
-    onReplay?.();
-  }, [onReplay]);
+  }, []);
 
   return (
-    <div ref={root} className="gift">
+    <div ref={root} className="gift" data-phase={phase}>
       <div className="gift-stage" data-envelope>
-        <Envelope gift={gift} broken={broken} interactive={run === 0} onOpen={open} />
-        <Button
-          variant="primary"
-          onClick={open}
-          className="gift-open"
-          disabled={run > 0}
-        >
-          Tap to open your letter
-        </Button>
+        <Envelope gift={gift} interactive={run === 0} onOpen={open} />
+        <div data-on="open">
+          <Button variant="primary" onClick={open} className="gift-open" disabled={run > 0}>
+            Tap to open your letter
+          </Button>
+        </div>
       </div>
 
-      <div className="gift-stage" data-letter-stage>
-        <p className="gift-intro" data-intro>
-          Someone has something to tell you…
-        </p>
+      <div
+        className="gift-stage"
+        data-letter-stage
+        onPointerDown={keepReading}
+        onWheel={keepReading}
+        onTouchMove={keepReading}
+      >
         <Letter gift={gift} />
+        <div className="gift-on" data-on="letter">
+          <Button
+            variant="primary"
+            // Its own press must not count as touching the letter.
+            onPointerDown={(e) => e.stopPropagation()}
+            onClick={goOn}
+            disabled={phase !== "letter"}
+          >
+            {phase === "waiting" ? "Gathering the words\u2026" : "Turn to your portrait"}
+          </Button>
+        </div>
       </div>
 
-      {/*
-        Mounted from the first frame, hidden but laid out, so the typography
-        engine builds its atlas and lays out its words while the envelope is
-        still being opened. By the time it is uncovered it is already drawing.
-      */}
       <div className="gift-stage gift-reveal" data-portrait-stage>
-        {portrait}
+        <PortraitStage portrait={portrait} title={shown(gift, "portraitTitle")} description={description} />
         <div className="gift-words">
           <p className="gift-salut">{shown(gift, "recipient")},</p>
           <div className="gift-letter-text">
@@ -277,10 +373,21 @@ export function GiftExperience({
               ))}
           </div>
           <p className="gift-sign">{shown(gift, "sender")}</p>
-          {done ? (
-            <Button variant="soft" icon={<ReplayIcon />} onClick={again} className="btn-compact">
-              Replay this moment
-            </Button>
+          {phase === "portrait" ? (
+            <div className="gift-acts">
+              {state.still ? (
+                <Button variant="primary" onClick={() => animate(PICK_UP)} className="btn-compact">
+                  Play the portrait
+                </Button>
+              ) : (
+                <Button variant="soft" icon={<ReplayIcon />} onClick={replay} className="btn-compact">
+                  Play it again
+                </Button>
+              )}
+              <Button variant="soft" onClick={again} className="btn-compact">
+                Open the letter again
+              </Button>
+            </div>
           ) : null}
         </div>
       </div>

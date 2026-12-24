@@ -90,8 +90,15 @@ function wingGeometry(fore: boolean): THREE.BufferGeometry {
     vertices in the interior, which is where a distance to the edge means
     anything at all.
   */
-  const geometry = subdivide(new THREE.ShapeGeometry(shape, 24).toNonIndexed(), 3);
-  const outline = shape.getPoints(96);
+  /*
+    Eight steps to a curve is finer than a wing forty pixels across can show.
+    The distance is to the outline's segments rather than its points, which is
+    both exact and far less to do: this used to be thirty million comparisons
+    in one breath, and it held a phone still for seconds just as the portrait
+    appeared.
+  */
+  const geometry = subdivide(new THREE.ShapeGeometry(shape, 8).toNonIndexed(), 3);
+  const rim = shape.getPoints(8);
 
   const pos = geometry.attributes.position;
   const edge = new Float32Array(pos.count);
@@ -100,9 +107,15 @@ function wingGeometry(fore: boolean): THREE.BufferGeometry {
     const x = pos.getX(i);
     const y = pos.getY(i);
     let best = Infinity;
-    for (const p of outline) {
-      const dx = p.x - x;
-      const dy = p.y - y;
+    for (let k = 0; k < rim.length; k++) {
+      const a = rim[k];
+      const b = rim[(k + 1) % rim.length];
+      const ex = b.x - a.x;
+      const ey = b.y - a.y;
+      const span = ex * ex + ey * ey;
+      const along = span ? Math.min(1, Math.max(0, ((x - a.x) * ex + (y - a.y) * ey) / span)) : 0;
+      const dx = a.x + ex * along - x;
+      const dy = a.y + ey * along - y;
       const d = dx * dx + dy * dy;
       if (d < best) best = d;
     }

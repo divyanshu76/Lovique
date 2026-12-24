@@ -9,16 +9,16 @@
  * about where it is kept reaches this component.
  */
 
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import dynamic from "next/dynamic";
+import { Button } from "@/components/ui/Button";
 import { GiftExperience } from "@/components/gift/GiftExperience";
-import { PortraitStage } from "@/components/live-preview/PortraitStage";
 import { CornerBranch } from "@/components/atmosphere/CornerBranch";
 import { usePortrait } from "@/hooks/usePortrait";
 import { decodePhoto, releasePhoto, type DecodedPhoto } from "@/lib/image-processing/decode";
 import type { CropTransform } from "@/lib/image-processing/sampler";
-import { framingOf, type FramingId } from "@/lib/framing";
-import { shown, type GiftConfig } from "@/lib/gift/types";
+import type { FramingId } from "@/lib/framing";
+import type { GiftConfig } from "@/lib/gift/types";
 import type { StyleMode } from "@/lib/typography-engine/types";
 
 const Atmosphere = dynamic(() => import("@/components/atmosphere/Atmosphere"), {
@@ -39,7 +39,10 @@ export function HostedGift({
   crop: CropTransform;
 }) {
   const [photo, setPhoto] = useState<DecodedPhoto | null>(null);
-  const [lost, setLost] = useState(false);
+  // Gone and unreachable are different things to be told. One is final; the
+  // other is a train going through a tunnel.
+  const [lost, setLost] = useState<"gone" | "offline" | null>(null);
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     let dropped = false;
@@ -48,7 +51,11 @@ export function HostedGift({
         const res = await fetch(`/api/gift/${encodeURIComponent(token)}/photo`, {
           cache: "no-store",
         });
-        if (!res.ok) throw new Error(String(res.status));
+        if (!res.ok) {
+          const final = res.status >= 400 && res.status < 500 && res.status !== 429;
+          if (!dropped) setLost(final ? "gone" : "offline");
+          return;
+        }
         const blob = await res.blob();
         const decoded = await decodePhoto(
           new File([blob], "gift", { type: blob.type || "image/jpeg" }),
@@ -59,17 +66,16 @@ export function HostedGift({
         }
         setPhoto(decoded);
       } catch {
-        if (!dropped) setLost(true);
+        if (!dropped) setLost("offline");
       }
     };
     void run();
     return () => {
       dropped = true;
     };
-  }, [token]);
+  }, [token, attempt]);
 
   const portrait = usePortrait(photo, crop, colour, framing);
-  const aspect = framingOf(framing).aspect;
 
   const [atmosphereUp, setAtmosphereUp] = useState(false);
   useEffect(() => {
@@ -78,13 +84,24 @@ export function HostedGift({
     return () => window.clearTimeout(id);
   }, [portrait.state.ready, atmosphereUp]);
 
-  useEffect(() => {
-    return () => releasePhoto(photo);
-    // Only on unmount.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  const reveal = useCallback((at: number) => portrait.playFrom(at), [portrait]);
+  if (lost === "offline") {
+    return (
+      <div className="page gift-closed">
+        <div className="gift-closed-card">
+          <h1>The photograph did not arrive.</h1>
+          <p>The gift is still here. The connection may have dropped on the way.</p>
+          <Button
+            onClick={() => {
+              setLost(null);
+              setAttempt((n) => n + 1);
+            }}
+          >
+            Try again
+          </Button>
+        </div>
+      </div>
+    );
+  }
 
   if (lost) {
     return (
@@ -109,24 +126,8 @@ export function HostedGift({
 
       <GiftExperience
         gift={gift}
-        onReveal={reveal}
-        onReplay={() => portrait.playFrom(0)}
-        portrait={
-          <PortraitStage
-            stageRef={portrait.stageRef}
-            canvasRef={portrait.canvasRef}
-            line1Ref={portrait.line1Ref}
-            line2Ref={portrait.line2Ref}
-            hintRef={portrait.hintRef}
-            tagRef={portrait.tagRef}
-            state={portrait.state}
-            title={shown(gift, "portraitTitle")}
-            aspect={aspect}
-            swapping={false}
-            holdProps={portrait.holdProps}
-            description="A photograph redrawn entirely out of the words “I love you” in many languages."
-          />
-        }
+        portrait={portrait}
+        description="A photograph redrawn entirely out of the words “I love you” in many languages."
       />
     </div>
   );

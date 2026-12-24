@@ -7,11 +7,24 @@
  * picks a different photo or leaves the editor.
  */
 
+import { decodeInWorker } from "./prepare";
+
 export const ACCEPTED_TYPES = ["image/jpeg", "image/png", "image/webp", "image/heic", "image/heif"];
 export const MAX_BYTES = 40 * 1024 * 1024;
 
-/** Longest edge we keep. Beyond this, extra pixels buy nothing at word sizes. */
-const MAX_EDGE = 2400;
+/**
+ * Longest edge we keep. Beyond this, extra pixels buy nothing at word sizes.
+ *
+ * A phone keeps less. The portrait samples the picture at 1200 pixels tall, so
+ * 1800 still leaves room to crop in, and it is little more than half the
+ * memory of 2400 on the devices with the least of it.
+ */
+function maxEdge(): number {
+  const small =
+    typeof window !== "undefined" &&
+    (window.innerWidth < 820 || ((navigator as { deviceMemory?: number }).deviceMemory ?? 8) <= 4);
+  return small ? 1800 : 2400;
+}
 
 export interface DecodedPhoto {
   bitmap: ImageBitmap | HTMLImageElement;
@@ -36,8 +49,9 @@ export async function decodePhoto(file: File): Promise<DecodedPhoto> {
     throw new PhotoError("That file is not a photo. JPEG, PNG or WebP work best.");
   }
 
-  const raw = await decodeToBitmap(file);
-  const scaled = await downscale(raw);
+  const edge = maxEdge();
+  const scaled =
+    (await decodeInWorker(file, edge)) ?? (await downscale(await decodeToBitmap(file), edge));
   return {
     bitmap: scaled,
     width: scaled.width,
@@ -81,6 +95,7 @@ function decodeViaElement(file: File): Promise<HTMLImageElement> {
 
 async function downscale(
   src: ImageBitmap | HTMLImageElement,
+  MAX_EDGE: number,
 ): Promise<ImageBitmap | HTMLImageElement> {
   const w = "naturalWidth" in src ? src.naturalWidth : src.width;
   const h = "naturalHeight" in src ? src.naturalHeight : src.height;

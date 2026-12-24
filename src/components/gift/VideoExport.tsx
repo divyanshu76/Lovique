@@ -85,7 +85,8 @@ export function VideoExport({
     const opts: FilmOptions = { photo, crop, framing, colour, title, signature };
     const run = renderFilm(opts, (s, f) => {
       setStage(s);
-      setDone(f);
+      // Whole percents: the bar should not redraw the page thirty times a second.
+      setDone(Math.round(f * 100) / 100);
     });
     handle.current = run;
 
@@ -120,9 +121,10 @@ export function VideoExport({
     <div className="film-box">
       <h3 className="label">Keep it as a video</h3>
       <p className="wrap-note">
-        Eighteen seconds of your portrait assembling itself, drawn fresh rather
-        than screen-recorded{format ? ` \u2014 saved as ${format.label}` : ""}.
-        It renders in real time, so give it about twenty seconds.
+        A short film to send: the words wake, gather into your picture, and a
+        few of them step forward to be read. Eighteen seconds
+        {format ? `, saved as ${format.label}` : ""}. It is filmed in real time,
+        so keep this page open while it works.
       </p>
 
       {busy ? (

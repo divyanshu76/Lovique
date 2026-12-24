@@ -23,15 +23,19 @@ const clamp = (v: number, lo: number, hi: number) => (v < lo ? lo : v > hi ? hi 
 const smoothstep = (t: number) => t * t * (3 - 2 * t);
 
 /**
- * @param source a canvas holding the cropped photograph at the framing's size.
+ * Takes raw pixels rather than a canvas so that it can run anywhere — it is
+ * the heaviest arithmetic in the product, a million pixels at a time, and it
+ * belongs in a worker. See `prepare.ts` for who calls it and from where.
+ *
+ * @param px RGBA of the photograph, cropped to the framing's shape.
  * @param worldW the framing's width in world units, for placing the tour spots.
  */
-export function tonePhoto(source: HTMLCanvasElement, worldW: number): TonedPhoto {
-  const w = source.width;
-  const h = source.height;
-  const ctx = source.getContext("2d", { willReadFrequently: true })!;
-  const img = ctx.getImageData(0, 0, w, h);
-  const px = img.data;
+export function toneImage(
+  px: Uint8ClampedArray,
+  w: number,
+  h: number,
+  worldW: number,
+): TonedPhoto {
   const n = w * h;
 
   // --- where the picture actually lives, ignoring specks -------------------

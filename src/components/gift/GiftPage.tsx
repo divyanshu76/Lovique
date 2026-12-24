@@ -3,25 +3,24 @@
 /**
  * What the recipient opens.
  *
- * The portrait engine is mounted here and handed to the experience as a
- * finished node, so the sequence never reaches into it. That separation is
+ * The portrait engine is started here and handed to the experience, so it can
+ * build while the envelope is still sealed. That separation is
  * the point: the engine builds its atlas and lays out its words on its own
  * schedule, and the envelope sequence is only allowed to decide *when* the
  * picture is shown, never how it is made.
  */
 
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import dynamic from "next/dynamic";
 import { GiftExperience } from "@/components/gift/GiftExperience";
-import { PortraitStage } from "@/components/live-preview/PortraitStage";
 import { CornerBranch } from "@/components/atmosphere/CornerBranch";
 import { usePortrait } from "@/hooks/usePortrait";
 import { loadSamplePhoto } from "@/lib/image-processing/sample-photo";
 import { releasePhoto, type DecodedPhoto } from "@/lib/image-processing/decode";
 import { IDENTITY_CROP } from "@/lib/image-processing/sampler";
-import { DEFAULT_FRAMING, framingOf } from "@/lib/framing";
+import { DEFAULT_FRAMING } from "@/lib/framing";
 import { giftFromLocation } from "@/lib/gift/share";
-import { GIFT_DEFAULT, shown, type GiftConfig } from "@/lib/gift/types";
+import { GIFT_DEFAULT, type GiftConfig } from "@/lib/gift/types";
 
 const Atmosphere = dynamic(() => import("@/components/atmosphere/Atmosphere"), {
   ssr: false,
@@ -56,7 +55,6 @@ export function GiftPage() {
   }, []);
 
   const portrait = usePortrait(photo, IDENTITY_CROP, "warm", DEFAULT_FRAMING);
-  const aspect = framingOf(DEFAULT_FRAMING).aspect;
 
   const [atmosphereUp, setAtmosphereUp] = useState(false);
   useEffect(() => {
@@ -64,14 +62,6 @@ export function GiftPage() {
     const id = window.setTimeout(() => setAtmosphereUp(true), 120);
     return () => window.clearTimeout(id);
   }, [portrait.state.ready, atmosphereUp]);
-
-  useEffect(() => {
-    return () => releasePhoto(photo);
-    // Only on unmount.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  const reveal = useCallback((at: number) => portrait.playFrom(at), [portrait]);
 
   return (
     <div className="page">
@@ -85,24 +75,8 @@ export function GiftPage() {
 
       <GiftExperience
         gift={gift}
-        onReveal={reveal}
-        onReplay={() => portrait.playFrom(0)}
-        portrait={
-          <PortraitStage
-            stageRef={portrait.stageRef}
-            canvasRef={portrait.canvasRef}
-            line1Ref={portrait.line1Ref}
-            line2Ref={portrait.line2Ref}
-            hintRef={portrait.hintRef}
-            tagRef={portrait.tagRef}
-            state={portrait.state}
-            title={shown(gift, "portraitTitle")}
-            aspect={aspect}
-            swapping={false}
-            holdProps={portrait.holdProps}
-            description="A photograph redrawn entirely out of the words “I love you” in many languages."
-          />
-        }
+        portrait={portrait}
+        description="A photograph redrawn entirely out of the words “I love you” in many languages."
       />
     </div>
   );

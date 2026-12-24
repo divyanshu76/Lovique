@@ -9,15 +9,16 @@
  * behind the interface and neither takes a pointer event.
  *
  * It is a single component because the two layers share one entrance, one
- * resize and one visibility rule, and splitting them would mean three
- * animation loops where two will do.
+ * resize and one clock. That clock is the page's shared pulse, which the
+ * portrait reads first: when the picture is working hard, or a finger is
+ * scrolling, this is the part that slows down.
  */
 
 import { useEffect, useRef } from "react";
-import gsap from "gsap";
 import * as THREE from "three";
 import { PetalDrift } from "@/lib/atmosphere/petal-drift";
 import { makeButterflies, flyButterfly, fitFlock } from "@/lib/atmosphere/butterflies";
+import { onPulse, sceneryGap } from "@/lib/render/pulse";
 
 function prefersStill(): boolean {
   return (
@@ -31,10 +32,19 @@ function quality() {
   const w = typeof window === "undefined" ? 1280 : window.innerWidth;
   const coarse =
     typeof window !== "undefined" && window.matchMedia("(pointer: coarse)").matches;
-  if (w < 640 || coarse) return { petals: 12, motes: 7, butterflies: 2, dpr: 1.5 };
-  if (w < 1100) return { petals: 20, motes: 10, butterflies: 3, dpr: 1.75 };
-  return { petals: 30, motes: 14, butterflies: 4, dpr: 2 };
+  // Petals are soft-edged and in motion, so they are drawn at the page's own
+  // resolution: nobody has ever counted the pixels in a falling petal. Wings
+  // have veins, and get a little more.
+  if (w < 640 || coarse)
+    return { phone: true, petals: 12, motes: 7, butterflies: 2, air: 1, wings: 1.5 };
+  if (w < 1100) return { phone: false, petals: 20, motes: 10, butterflies: 3, air: 1.25, wings: 1.75 };
+  return { phone: false, petals: 30, motes: 14, butterflies: 4, air: 1.5, wings: 2 };
 }
+
+const ease = (x: number) => {
+  const t = Math.min(1, Math.max(0, x));
+  return t * t * (3 - 2 * t);
+};
 
 export default function Atmosphere() {
   const petalCanvas = useRef<HTMLCanvasElement>(null);
@@ -69,7 +79,7 @@ export default function Atmosphere() {
         powerPreference: "low-power",
       });
       renderer.setClearColor(0x000000, 0);
-      renderer.setPixelRatio(Math.min(window.devicePixelRatio, q.dpr));
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio, q.wings));
     } catch {
       renderer = null;
     }
@@ -79,81 +89,85 @@ export default function Atmosphere() {
     camera.position.set(0, 1.4, 6);
     const flight = renderer ? makeButterflies(q.butterflies) : null;
     if (flight) scene.add(flight.group);
-
-    // --- the one entrance, shared by both layers ---------------------------
-    const entrance = { petals: 0, wings: 0 };
-    const tl = still
-      ? null
-      : gsap
-          .timeline({ delay: 0.5 })
-          .to(entrance, { petals: 1, duration: 2.2, ease: "power1.out" })
-          .to(entrance, { wings: 1, duration: 2.6, ease: "power2.out" }, "-=1.4");
-    if (still) {
-      entrance.petals = 1;
-      entrance.wings = 1;
+    // Asking for a program the driver is still compiling stops the page until
+    // it has finished, so the butterflies are not drawn until theirs are ready.
+    let compiled = false;
+    let gone = false;
+    if (renderer && flight) {
+      void renderer.compileAsync(scene, camera).then(
+        () => {
+          compiled = !gone;
+          if (compiled && still) drawStill();
+        },
+        () => {},
+      );
     }
 
+    // --- size --------------------------------------------------------------
+    let wide = 0;
+    let tall = 0;
     const size = () => {
       const w = window.innerWidth;
       const h = window.innerHeight;
-      drift?.resize(w, h, Math.min(window.devicePixelRatio, q.dpr));
+      // A phone's address bar sliding away changes the height by a tenth and
+      // the width not at all, and it does so continuously, mid-scroll. The
+      // layers are sized to the tallest the screen gets, so there is nothing
+      // to do — and doing nothing is the whole point.
+      if (w === wide && h <= tall && h > tall * 0.7) return;
+      const full = q.phone ? Math.round(h * 1.15) : h;
+      wide = w;
+      tall = full;
+      drift?.resize(w, full, Math.min(window.devicePixelRatio, q.air));
       if (renderer) {
-        camera.aspect = w / h;
+        camera.aspect = w / full;
         camera.updateProjectionMatrix();
-        renderer.setSize(w, h, false);
+        renderer.setSize(w, full, false);
         if (flight) fitFlock(flight.flock, camera.aspect);
       }
-    };
-    size();
-    window.addEventListener("resize", size);
-
-    let frame = 0;
-    let origin = performance.now();
-    let elapsed = 0;
-    const loop = () => {
-      frame = requestAnimationFrame(loop);
-      const t = (performance.now() - origin) / 1000;
-      elapsed = t;
-      if (drift) drift.entrance.value = entrance.petals;
-      if (renderer && flight) {
-        flight.setOpacity(entrance.wings);
-        for (const b of flight.flock) flyButterfly(b, t, camera.position);
-        renderer.render(scene, camera);
-      }
+      for (const el of [petalEl, wingEl]) el.style.height = `${full}px`;
+      if (still) drawStill();
     };
 
-    if (still) {
+    const drawStill = () => {
       drift?.drawStill();
-      if (renderer && flight) {
+      if (renderer && flight && compiled) {
         flight.setOpacity(1);
         for (const b of flight.flock) flyButterfly(b, 0, camera.position);
         renderer.render(scene, camera);
       }
-    } else {
-      drift?.start();
-      frame = requestAnimationFrame(loop);
-    }
-
-    // A hidden tab should cost nothing at all.
-    const visibility = () => {
-      if (document.hidden) {
-        drift?.stop();
-        cancelAnimationFrame(frame);
-      } else if (!still) {
-        drift?.start();
-        // Rebase, so a tab that was hidden for a minute does not jump.
-        origin = performance.now() - elapsed * 1000;
-        frame = requestAnimationFrame(loop);
-      }
     };
-    document.addEventListener("visibilitychange", visibility);
+
+    size();
+    window.addEventListener("resize", size, { passive: true });
+
+    // --- one clock, shared with the portrait -------------------------------
+    let t = 0;
+    const stop = still
+      ? null
+      : onPulse(
+          (_now, since) => {
+            // Its own time, not the wall's: when the scenery has been held
+            // back it carries on from where it was instead of jumping.
+            const dt = Math.min(0.08, since / 1000);
+            t += dt;
+            if (drift) {
+              drift.entrance.value = ease((t - 0.4) / 2.2);
+              drift.beat(t, dt);
+            }
+            if (renderer && flight && compiled) {
+              flight.setOpacity(ease((t - 1.2) / 2.6));
+              for (const b of flight.flock) flyButterfly(b, t, camera.position);
+              renderer.render(scene, camera);
+            }
+          },
+          10,
+          () => sceneryGap(q.phone),
+        );
 
     return () => {
-      document.removeEventListener("visibilitychange", visibility);
+      gone = true;
       window.removeEventListener("resize", size);
-      cancelAnimationFrame(frame);
-      tl?.kill();
-      drift?.stop();
+      stop?.();
       flight?.dispose();
       renderer?.dispose();
     };

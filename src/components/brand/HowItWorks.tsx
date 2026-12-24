@@ -38,7 +38,7 @@ const STEPS: Step[] = [
   {
     n: "4",
     title: "Wrap it as a gift",
-    body: "Put it in an envelope with their name, a message, a wax seal and a stamp. They open it by tapping the seal.",
+    body: "Put it in an envelope with their name, a message, and a wax seal pressed with your mark. They open it with a tap.",
   },
   {
     n: "5",

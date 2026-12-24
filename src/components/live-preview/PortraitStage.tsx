@@ -1,73 +1,50 @@
 "use client";
 
 /**
- * The picture, and the few things that sit on top of it.
+ * The frame the picture is shown in, and the few things that sit on top of it.
  *
- * Everything inside the stage is either the canvas or a caption over it. The
- * captions are plain HTML rather than drawn text: they need to be selectable,
- * translatable and readable by a screen reader, and they change while the
- * picture does not.
+ * The canvas is not here. It belongs to the portrait scene, which places it
+ * inside this element when the element appears and takes it back when it goes
+ * — so moving between rooms moves one picture instead of building another.
  *
- * The stage is given the framing's aspect ratio exactly, which is what
- * guarantees the whole portrait is always on screen — the renderer fills the
- * stage's height with the picture's height, so matching shapes means no crop.
+ * The captions are plain HTML rather than drawn text: they need to be
+ * selectable, translatable and readable by a screen reader, and they change
+ * while the picture does not.
  */
 
 import type { CSSProperties } from "react";
-import type { PortraitState } from "@/hooks/usePortrait";
+import type { PortraitHandle } from "@/hooks/usePortrait";
 
 export const MID_CAPTION = "I love you, in every language I could find";
 
-export interface StageProps {
-  stageRef: React.Ref<HTMLDivElement>;
-  canvasRef: React.Ref<HTMLCanvasElement>;
-  line1Ref: React.Ref<HTMLParagraphElement>;
-  line2Ref: React.Ref<HTMLParagraphElement>;
-  hintRef: React.Ref<HTMLParagraphElement>;
-  tagRef: React.Ref<HTMLParagraphElement>;
-  state: PortraitState;
+export function PortraitStage({
+  portrait,
+  title,
+  description,
+}: {
+  portrait: PortraitHandle;
   /** The visitor's own closing words. */
   title: string;
-  /** Width ÷ height of the chosen framing. */
-  aspect: number;
-  /** True for a moment while the picture is being replaced, for the fade. */
-  swapping: boolean;
-  holdProps: React.DOMAttributes<HTMLDivElement>;
   /** Described to screen readers, since the canvas itself says nothing. */
   description: string;
-}
-
-export function PortraitStage({
-  stageRef,
-  canvasRef,
-  line1Ref,
-  line2Ref,
-  hintRef,
-  tagRef,
-  state,
-  title,
-  aspect,
-  swapping,
-  holdProps,
-  description,
-}: StageProps) {
+}) {
+  const { state, stageRef, line1Ref, line2Ref, hintRef, tagRef } = portrait;
   return (
     <div className="stage-wrap">
       <div
         className="stage"
         ref={stageRef}
-        data-swapping={swapping}
-        style={{ "--aspect": aspect } as CSSProperties}
-        {...holdProps}
+        data-preparing={state.preparing && state.ready}
+        // The shape of the picture that is actually on the canvas, not the one
+        // just asked for: the frame and the picture change in the same step.
+        style={{ "--aspect": state.aspect } as CSSProperties}
       >
-        <canvas ref={canvasRef} aria-hidden="true" />
         <p className="sr-only">{description}</p>
 
-        {state.failed ? (
-          <p className="absolute inset-0 grid place-items-center px-8 text-center text-[var(--ink-2)]">
-            {state.failed}
-          </p>
-        ) : null}
+        {/* Keyed by picture, so each new one lifts out of the dark once. */}
+        {state.ready ? <span key={state.picture} className="stage-lift" aria-hidden="true" /> : null}
+
+        {state.failed ? <p className="stage-failed">{state.failed}</p> : null}
 
         <p className="line" ref={line1Ref} style={{ opacity: 0 }}>
           {MID_CAPTION}
@@ -87,6 +64,10 @@ export function PortraitStage({
 
         <p className="hint" ref={hintRef}>
           Touch and hold the photo
+        </p>
+
+        <p className="stage-busy" role="status" data-on={state.preparing || (!state.ready && !state.failed)}>
+          {state.preparing || !state.ready ? "Turning the photo into words\u2026" : ""}
         </p>
       </div>
     </div>

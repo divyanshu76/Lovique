@@ -69,6 +69,17 @@ export async function hostGift(opts: {
   return (await res.json()) as HostedGiftResult;
 }
 
+/**
+ * The gift and its key as one thing to paste, so that taking a gift back
+ * later needs one string and not two that have to be matched up.
+ */
+export const withdrawalKey = (sent: HostedGiftResult) => `${sent.token}.${sent.manageKey}`;
+
+export function readWithdrawalKey(text: string): HostedGiftResult | null {
+  const m = /^([A-Za-z0-9_-]{8,128})\.([A-Za-z0-9_-]{8,256})$/.exec(text.trim());
+  return m ? { token: m[1], manageKey: m[2] } : null;
+}
+
 export async function revokeHosted(token: string, manageKey: string): Promise<void> {
   const res = await fetch(`/api/gift/${encodeURIComponent(token)}`, {
     method: "DELETE",

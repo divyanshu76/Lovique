@@ -3,14 +3,14 @@
 /**
  * The whole experience, on one screen.
  *
- * There is no separate landing page and editor. The picture is mounted once and
- * never unmounted, because building the glyph atlas and laying out ten thousand
- * words costs real time and the visitor should pay it once, while they are
- * reading the headline — not again at the moment they choose a photograph. Only
- * the panel beside it changes.
+ * There is no separate landing page and editor. The picture is built once and
+ * carried from room to room, because building the glyph atlas and laying out
+ * ten thousand words costs real time and the visitor should pay it once, while
+ * they are reading the headline — not again at the moment they choose a
+ * photograph, and not again when the gift is opened.
  */
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import dynamic from "next/dynamic";
 import { PortraitStage } from "@/components/live-preview/PortraitStage";
 import { PhotoPicker } from "@/components/photo-upload/PhotoPicker";
@@ -36,7 +36,8 @@ const Atmosphere = dynamic(() => import("@/components/atmosphere/Atmosphere"), {
 import { Button, GiftIcon, PhotoIcon, ReplayIcon, buttonClass } from "@/components/ui/Button";
 import { GiftCreator } from "@/components/gift/GiftCreator";
 import { GiftExperience } from "@/components/gift/GiftExperience";
-import { GIFT_DEFAULT, shown, type GiftConfig } from "@/lib/gift/types";
+import type { HostedGiftResult } from "@/lib/gift/upload";
+import { GIFT_DEFAULT, type GiftConfig } from "@/lib/gift/types";
 import { usePortrait } from "@/hooks/usePortrait";
 import { loadSamplePhoto } from "@/lib/image-processing/sample-photo";
 import {
@@ -57,8 +58,6 @@ const DEMO_ALT =
   "A sample: two people leaning together, drawn entirely out of the words " +
   "“I love you” written in many languages.";
 
-/** How long the stage takes to fade back in after the picture is replaced. */
-
 export function LovePhoto() {
   const [photo, setPhoto] = useState<DecodedPhoto | null>(null);
   const [crop, setCrop] = useState<CropTransform>(IDENTITY_CROP);
@@ -68,7 +67,6 @@ export function LovePhoto() {
   const [title, setTitle] = useState(TITLE_DEFAULT);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [swapping, setSwapping] = useState(false);
   /*
     Three rooms, one engine. "studio" is the picture and its controls;
     "wrap" is the envelope being written; "preview" is the sender opening
@@ -78,6 +76,10 @@ export function LovePhoto() {
   */
   const [room, setRoom] = useState<"studio" | "wrap" | "preview">("studio");
   const [gift, setGift] = useState<GiftConfig>(GIFT_DEFAULT);
+  // Kept here rather than in the wrapping room, which is left every time the
+  // sender looks at their own gift. The key it holds is the only way to take
+  // the photograph back, and it is handed out once.
+  const [sent, setSent] = useState<HostedGiftResult | null>(null);
   /*
     Whether a photograph of the visitor's own has replaced the sample.
 
@@ -111,21 +113,14 @@ export function LovePhoto() {
     };
   }, []);
 
-  // Replacing the picture, or reshaping it, is a cut — so soften it. The class
-  // goes on for a single frame, which drops the stage to a quarter opacity, and
-  // taking it off again lets CSS carry it back up. One state change, no timers
-  // in flight, and nothing to clean up if the visitor keeps clicking.
-  const firstPicture = useRef(true);
+  // Behind the cropper nobody can see the picture, and the hand that is moving
+  // the photograph wants the machine to itself.
+  const { sleep } = portrait;
+  const cropping = pending !== null;
   useEffect(() => {
-    if (!photo) return;
-    if (firstPicture.current) {
-      firstPicture.current = false;
-      return;
-    }
-    setSwapping(true);
-    const raf = requestAnimationFrame(() => setSwapping(false));
-    return () => cancelAnimationFrame(raf);
-  }, [photo, aspect]);
+    // In the preview the experience decides for itself when the picture wakes.
+    if (room !== "preview") sleep(cropping || room === "wrap");
+  }, [sleep, cropping, room]);
 
   const choose = useCallback(async (file: File) => {
     setBusy(true);
@@ -151,14 +146,14 @@ export function LovePhoto() {
     (next: CropTransform) => {
       if (!pending) return;
       setPhoto((old) => {
-        if (old && started) releasePhoto(old);
+        if (old && old !== pending) releasePhoto(old);
         return pending;
       });
       setStarted(true);
       setCrop(next);
       setPending(null);
     },
-    [pending, started],
+    [pending],
   );
 
   /*
@@ -175,16 +170,6 @@ export function LovePhoto() {
     return () => window.clearTimeout(id);
   }, [portrait.state.ready, atmosphereUp]);
 
-  useEffect(() => {
-    return () => {
-      // Safe on the drawn stand-in too: releasePhoto only closes a real bitmap.
-      releasePhoto(photo);
-      releasePhoto(pending);
-    };
-    // Only on unmount.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
   const still = useStill();
 
   return (
@@ -198,30 +183,19 @@ export function LovePhoto() {
         </>
       ) : null}
 
-      <BrandHeader />
+      {room === "preview" ? null : <BrandHeader />}
 
       {room === "preview" ? (
-        <GiftExperience
-          gift={gift}
-          onReveal={portrait.playFrom}
-          onReplay={portrait.replay}
-          portrait={
-            <PortraitStage
-              stageRef={portrait.stageRef}
-              canvasRef={portrait.canvasRef}
-              line1Ref={portrait.line1Ref}
-              line2Ref={portrait.line2Ref}
-              hintRef={portrait.hintRef}
-              tagRef={portrait.tagRef}
-              state={portrait.state}
-              title={shown(gift, "portraitTitle")}
-              aspect={aspect}
-              swapping={swapping}
-              holdProps={portrait.holdProps}
-              description="Your photograph, redrawn entirely out of the words “I love you” in many languages."
-            />
-          }
-        />
+        <>
+          <Button variant="soft" onClick={() => setRoom("wrap")} className="btn-compact gift-back">
+            Back to wrapping
+          </Button>
+          <GiftExperience
+            gift={gift}
+            portrait={portrait}
+            description="Your photograph, redrawn entirely out of the words “I love you” in many languages."
+          />
+        </>
       ) : null}
 
       {room === "wrap" ? (
@@ -229,20 +203,24 @@ export function LovePhoto() {
           <div className="panel">
             <div className="flex items-center justify-between gap-3">
               <h2 className="label">Wrap it as a gift</h2>
-              <Button variant="quiet" onClick={() => setRoom("studio")} className="btn-compact">
+              <Button variant="quiet" onClick={() => {
+                // Coming back, the picture starts again from its first word.
+                setTitle(gift.portraitTitle);
+                setRoom("studio");
+              }} className="btn-compact">
                 Back to the picture
               </Button>
             </div>
             <GiftCreator
-              initial={{ ...gift, portraitTitle: title }}
+              gift={gift}
+              onChange={setGift}
+              sent={sent}
+              onSent={setSent}
               photo={photo}
               crop={crop}
               framing={framing}
               colour={style}
-              onPreview={(next) => {
-                setGift(next);
-                setRoom("preview");
-              }}
+              onPreview={() => setRoom("preview")}
             />
           </div>
         </main>
@@ -257,17 +235,8 @@ export function LovePhoto() {
           animate="shown"
         >
         <PortraitStage
-          stageRef={portrait.stageRef}
-          canvasRef={portrait.canvasRef}
-          line1Ref={portrait.line1Ref}
-          line2Ref={portrait.line2Ref}
-          hintRef={portrait.hintRef}
-          tagRef={portrait.tagRef}
-          state={portrait.state}
+          portrait={portrait}
           title={title.trim() || TITLE_DEFAULT}
-          aspect={aspect}
-          swapping={swapping}
-          holdProps={portrait.holdProps}
           description={
             started
               ? "Your photograph, redrawn entirely out of the words “I love you” in many languages."
@@ -335,8 +304,8 @@ export function LovePhoto() {
               </motion.div>
 
               <motion.p variants={RISE} className="text-sm leading-relaxed text-[var(--ink-2)]">
-                {portrait.state.languages} languages on this device. Your photo never
-                leaves it.
+                {portrait.state.languages} languages on this device. Your photo
+                stays here unless you choose to send it.
               </motion.p>
             </motion.div>
           ) : (
@@ -349,7 +318,7 @@ export function LovePhoto() {
           )}
 
           {error ? (
-            <p role="alert" className="text-sm text-[#ffb4c8]">
+            <p role="alert" className="notice notice-bad">
               {error}
             </p>
           ) : null}

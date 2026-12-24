@@ -2,7 +2,7 @@
 import { NextResponse } from "next/server";
 import { readGift } from "@/lib/gift/store";
 import { giftState, passcodeMatches } from "@/lib/gift/record";
-import { allow, caller, refund } from "@/lib/gift/guard";
+import { allow, boundedForm, caller, refund } from "@/lib/gift/guard";
 import { grantPass } from "@/lib/gift/unlock";
 
 export const runtime = "nodejs";
@@ -31,7 +31,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ token: string 
     return NextResponse.json({ error: "Too many tries. Try later." }, { status: 429 });
   }
 
-  const form = await req.formData().catch(() => null);
+  const form = await boundedForm(req, 4096).catch(() => null);
   const pass = form?.get("passcode");
   const record = await readGift(token);
   if (!record || giftState(record) !== "ok" || !record.passHash) {

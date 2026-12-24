@@ -20,6 +20,9 @@
 
 import { LANGUAGES, type Language, type ScriptId } from "../language-library/languages";
 import { SCRIPT_FONT } from "../language-library/font-manifest";
+import { preloadPortraitFonts } from "../language-library/font-support";
+import { pacer } from "../render/yield";
+import baked from "./atlas-words.json" with { type: "json" };
 
 /** Atlas geometry. Chosen so ~200 phrases fit with room to spare. */
 export const ATLAS_W = 2048;
@@ -59,8 +62,9 @@ export interface AtlasWord {
 }
 
 export interface GlyphAtlas {
-  sharp: Uint8Array;
-  glow: Uint8Array;
+  /** Coverage, one channel. A picture when fetched, bytes when made here. */
+  sharp: Blob | Uint8Array;
+  glow: Blob | Uint8Array;
   w: number;
   h: number;
   gw: number;
@@ -77,13 +81,27 @@ export interface GlyphAtlas {
   kept: number;
 }
 
-/** Pull the alpha channel out of a canvas as a single-channel array. */
-function alphaOf(canvas: HTMLCanvasElement): Uint8Array {
-  const data = canvas
-    .getContext("2d")!
-    .getImageData(0, 0, canvas.width, canvas.height).data;
-  const out = new Uint8Array(canvas.width * canvas.height);
-  for (let i = 0; i < out.length; i++) out[i] = data[i * 4 + 3];
+/**
+ * Pull the alpha channel out of a canvas as a single-channel array.
+ *
+ * In bands. Read whole, the sharp atlas is thirty-two megabytes in one call,
+ * which on a phone is a third of a second in which nothing else can happen.
+ */
+async function alphaOf(
+  canvas: HTMLCanvasElement,
+  rest: () => Promise<void>,
+): Promise<Uint8Array> {
+  const { width: w, height: h } = canvas;
+  const ctx = canvas.getContext("2d")!;
+  const out = new Uint8Array(w * h);
+  const BAND = 128;
+  for (let y = 0; y < h; y += BAND) {
+    const rows = Math.min(BAND, h - y);
+    const data = ctx.getImageData(0, y, w, rows).data;
+    const at = y * w;
+    for (let i = 0; i < w * rows; i++) out[at + i] = data[i * 4 + 3];
+    await rest();
+  }
   return out;
 }
 
@@ -120,14 +138,69 @@ function renders(ctx: CanvasRenderingContext2D, size: number): (text: string) =>
   };
 }
 
-let cached: GlyphAtlas | null = null;
+let pending: Promise<GlyphAtlas> | null = null;
 
 /**
- * Build the atlas. Memoised: it costs a few hundred milliseconds and the result
- * never changes within a session.
+ * The atlas, had once per visit.
+ *
+ * Fetched, normally: it is the same on every device, so it is made ahead of
+ * time (tools/bake-atlas.mjs) and arrives as two small pictures. Rasterising it
+ * here took a mid-range phone several seconds, which is most of what loading
+ * used to be. It still can be made here, and is if the pictures do not come.
+ *
+ * It is the promise that is kept, not the result, so that two callers who ask
+ * at the same moment — the page and the film, say — share one.
  */
-export function buildAtlas(): GlyphAtlas {
-  if (cached) return cached;
+export function loadAtlas(): Promise<GlyphAtlas> {
+  pending ??= fetchAtlas()
+    .catch(async () => {
+      await preloadPortraitFonts();
+      return buildAtlas();
+    })
+    .catch((err) => {
+      pending = null;
+      throw err;
+    });
+  return pending;
+}
+
+async function fetchAtlas(): Promise<GlyphAtlas> {
+  const [sharp, glow] = await Promise.all(
+    ["sharp", "glow"].map(async (name) => {
+      const res = await fetch(`/atlas/${name}.webp?v=${baked.v}`);
+      if (!res.ok) throw new Error(`atlas: ${res.status}`);
+      return res.blob();
+    }),
+  );
+  return {
+    // Kept as they came, a few hundred kilobytes, and opened only for as long
+    // as it takes to hand them to the GPU. Unpacked they are forty megabytes.
+    sharp,
+    glow,
+    w: baked.w,
+    h: baked.h,
+    gw: baked.gw,
+    gh: baked.gh,
+    kept: baked.kept,
+    dropped: [],
+    edges: baked.edges,
+    words: (baked.words as unknown as [string, string, ScriptId, AtlasWord["u"], number][]).map(
+      ([lang, text, script, u, w]) => ({ lang, text, script, u, w }),
+    ),
+  };
+}
+
+/** A mask as something that can be drawn or uploaded. Close it afterwards. */
+export function openMask(mask: Blob): Promise<ImageBitmap> {
+  return createImageBitmap(mask, { premultiplyAlpha: "none", colorSpaceConversion: "none" });
+}
+
+/**
+ * Make it from nothing, in slices of a few milliseconds so that the page stays
+ * answerable. This is what tools/bake-atlas.mjs runs.
+ */
+export async function buildAtlas(): Promise<GlyphAtlas & { sharp: Uint8Array; glow: Uint8Array }> {
+  const rest = pacer();
 
   // --- which languages can this device actually show? ------------------------
   const probeCanvas = document.createElement("canvas");
@@ -139,6 +212,7 @@ export function buildAtlas(): GlyphAtlas {
     probe.font = `700 32px ${SCRIPT_FONT[lang.script]}`;
     if (renders(probe, 64)(lang.phrases[0])) usable.push(lang);
     else dropped.push(lang.name);
+    await rest();
   }
 
   // Every language's primary phrase first, then second phrases, and so on, so
@@ -214,6 +288,7 @@ export function buildAtlas(): GlyphAtlas {
       w: advance,
     });
     x += advance;
+    await rest();
   }
 
   // Cut points inside the opening word, for the typewriter.
@@ -226,9 +301,16 @@ export function buildAtlas(): GlyphAtlas {
   );
   edges.push((PAD / 2 + full) / (PAD + full));
 
-  cached = {
-    sharp: alphaOf(sharpCanvas),
-    glow: alphaOf(glowCanvas),
+  const sharpMask = await alphaOf(sharpCanvas, rest);
+  const glowMask = await alphaOf(glowCanvas, rest);
+  // Thirty-odd megabytes of canvas nobody will look at again. Safari keeps
+  // hold of it until the canvas is made small.
+  sharpCanvas.width = sharpCanvas.height = 1;
+  glowCanvas.width = glowCanvas.height = 1;
+
+  return {
+    sharp: sharpMask,
+    glow: glowMask,
     w: ATLAS_W,
     h: ATLAS_H,
     gw: GLOW_W,
@@ -238,7 +320,6 @@ export function buildAtlas(): GlyphAtlas {
     dropped,
     kept: usable.length,
   };
-  return cached;
 }
 
 /** How many characters the opening word has — the typewriter needs the count. */

@@ -13,9 +13,10 @@
  * sees anything, which is exactly why the atlas holds whole words.
  */
 
-import { buildAtlas, type GlyphAtlas, type AtlasWord } from "./atlas";
+import { loadAtlas, openMask, type GlyphAtlas, type AtlasWord } from "./atlas";
 import { layoutWords, wordAt, STRIDE, type Layout } from "./layout";
 import { VERTEX_SRC, FRAGMENT_SRC } from "./shaders";
+import { breathe } from "../render/yield";
 import type { Frame } from "./timeline";
 import type { TonedPhoto } from "../image-processing/tone";
 
@@ -31,6 +32,25 @@ const smoothstep = (a: number, b: number, t: number) => {
   const x = Math.min(1, Math.max(0, (t - a) / (b - a)));
   return x * x * (3 - 2 * x);
 };
+
+/** One arrangement per framing, shared by the page and the film. */
+const layouts = new Map<number, Layout>();
+
+/** Start the shaders compiling. Nothing is asked about them yet: asking waits. */
+function link(gl: WebGL2RenderingContext, vertex: string, fragment: string): WebGLProgram {
+  const program = gl.createProgram()!;
+  for (const [type, src] of [
+    [gl.VERTEX_SHADER, vertex],
+    [gl.FRAGMENT_SHADER, fragment],
+  ] as const) {
+    const shader = gl.createShader(type)!;
+    gl.shaderSource(shader, src);
+    gl.compileShader(shader);
+    gl.attachShader(program, shader);
+  }
+  gl.linkProgram(program);
+  return program;
+}
 
 export class PortraitRenderer {
   readonly atlas: GlyphAtlas;
@@ -49,27 +69,66 @@ export class PortraitRenderer {
     [0, -0.1],
   ];
 
-  constructor(canvas: HTMLCanvasElement, aspect: number) {
-    this.canvas = canvas;
-    this.worldW = aspect;
+  /**
+   * Build a renderer once everything it needs is in hand.
+   *
+   * Asynchronous because both slow parts can be waited for without holding
+   * the page: the atlas arrives in slices, and drivers that support it link
+   * the shaders on a thread of their own and only stall whoever asks too soon.
+   */
+  static async open(canvas: HTMLCanvasElement, aspect: number): Promise<PortraitRenderer> {
     const gl = canvas.getContext("webgl2", {
       alpha: false,
       antialias: false,
-      // The picture is expensive to draw and barely changes between frames when
-      // it has settled, so we want to be able to skip frames without the canvas
-      // going blank.
-      preserveDrawingBuffer: true,
+      // A canvas that is simply not redrawn keeps showing its last frame.
+      // Preserving the buffer is only for reading it back later, and on a
+      // phone it costs a full copy of the surface every single frame.
+      preserveDrawingBuffer: false,
       powerPreference: "high-performance",
     });
     if (!gl) throw new Error("WebGL2 is not available");
+    const program = link(gl, VERTEX_SRC, FRAGMENT_SRC);
+    const atlas = await loadAtlas();
+    const parallel = gl.getExtension("KHR_parallel_shader_compile");
+    if (parallel) {
+      for (let i = 0; i < 120; i++) {
+        if (gl.getProgramParameter(program, parallel.COMPLETION_STATUS_KHR)) break;
+        await new Promise((r) => setTimeout(r, 8));
+      }
+    }
+    const opened = await Promise.all(
+      [atlas.sharp, atlas.glow].map((mask) => (mask instanceof Blob ? openMask(mask) : mask)),
+    );
+    try {
+      const renderer = new PortraitRenderer(canvas, gl, program, atlas, aspect);
+      renderer.bindMask(0, atlas.w, atlas.h, opened[0]);
+      await breathe();
+      renderer.bindMask(1, atlas.gw, atlas.gh, opened[1]);
+      return renderer;
+    } finally {
+      for (const mask of opened) if ("close" in mask) mask.close();
+    }
+  }
+
+  private constructor(
+    canvas: HTMLCanvasElement,
+    gl: WebGL2RenderingContext,
+    program: WebGLProgram,
+    atlas: GlyphAtlas,
+    aspect: number,
+  ) {
+    this.canvas = canvas;
+    this.worldW = aspect;
     this.gl = gl;
+    if (!gl.isContextLost() && !gl.getProgramParameter(program, gl.LINK_STATUS)) {
+      throw new Error(gl.getProgramInfoLog(program) || "program failed to link");
+    }
 
     this.sway = window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 1;
 
-    this.atlas = buildAtlas();
+    this.atlas = atlas;
     this.layout = this.buildLayout();
 
-    const program = this.link(VERTEX_SRC, FRAGMENT_SRC);
     gl.useProgram(program);
     for (const name of UNIFORMS) this.at[name] = gl.getUniformLocation(program, name);
 
@@ -93,9 +152,6 @@ export class PortraitRenderer {
       gl.vertexAttribPointer(i + 1, 4, gl.FLOAT, false, STRIDE * 4, i * 16);
       gl.vertexAttribDivisor(i + 1, 1);
     }
-
-    this.bindMask(0, this.atlas.w, this.atlas.h, this.atlas.sharp);
-    this.bindMask(1, this.atlas.gw, this.atlas.gh, this.atlas.glow);
 
     // A placeholder until a photograph arrives, so the first frames are not black.
     gl.activeTexture(gl.TEXTURE2);
@@ -121,19 +177,24 @@ export class PortraitRenderer {
   }
 
   /**
-   * Lay the words out for the current framing.
+   * The words, arranged for the current framing.
    *
-   * The reach is how far past the picture the camera can see, so a wide stage
-   * is filled with rows of text rather than with background.
+   * The reach is how far past the picture the camera can see. Every stage is
+   * the shape of its framing, so it is worked out from that and not from the
+   * canvas — which, in the moment a framing changes, is still the old shape,
+   * and used to have half as many rows again laid out above and below where
+   * nobody would ever see them.
+   *
+   * Kept once made. The arrangement is seeded, so there is only ever one per
+   * framing, and going back to a shape should cost nothing.
    */
   private buildLayout(): Layout {
-    const [halfW, halfH] = this.view();
-    return layoutWords(
-      this.atlas,
-      Math.min(1.9, Math.max(0.5, halfW * 1.06)),
-      Math.min(1.2, Math.max(0.5, halfH * 1.06)),
-      this.worldW,
-    );
+    let made = layouts.get(this.worldW);
+    if (!made) {
+      made = layoutWords(this.atlas, Math.max(0.5, (this.worldW / 2) * 1.06), 0.53, this.worldW);
+      layouts.set(this.worldW, made);
+    }
+    return made;
   }
 
   /**
@@ -156,34 +217,19 @@ export class PortraitRenderer {
     gl.uniform1f(this.at.uWorldW, this.worldW);
   }
 
-  private link(vertex: string, fragment: string) {
-    const gl = this.gl;
-    const compile = (type: number, src: string) => {
-      const shader = gl.createShader(type)!;
-      gl.shaderSource(shader, src);
-      gl.compileShader(shader);
-      if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) {
-        throw new Error(gl.getShaderInfoLog(shader) || "shader failed to compile");
-      }
-      return shader;
-    };
-    const program = gl.createProgram()!;
-    gl.attachShader(program, compile(gl.VERTEX_SHADER, vertex));
-    gl.attachShader(program, compile(gl.FRAGMENT_SHADER, fragment));
-    gl.linkProgram(program);
-    if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
-      throw new Error(gl.getProgramInfoLog(program) || "program failed to link");
-    }
-    return program;
-  }
-
   /** Upload an alpha-only atlas. Mipmapped, so distant text softens instead of aliasing. */
-  private bindMask(unit: number, w: number, h: number, data: Uint8Array) {
+  private bindMask(unit: number, w: number, h: number, data: Uint8Array | ImageBitmap) {
     const gl = this.gl;
     gl.activeTexture(gl.TEXTURE0 + unit);
     gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
     gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, w, h, 0, gl.RED, gl.UNSIGNED_BYTE, data);
+    if (data instanceof Uint8Array) {
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, w, h, 0, gl.RED, gl.UNSIGNED_BYTE, data);
+    } else {
+      // A greyscale picture, so any one channel of it is the coverage.
+      gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, gl.RED, gl.UNSIGNED_BYTE, data);
+    }
     gl.generateMipmap(gl.TEXTURE_2D);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
@@ -218,6 +264,23 @@ export class PortraitRenderer {
     return [half * aspect, half];
   }
 
+  /** Whether the words drift and the camera breathes. Defaults to the visitor's own setting. */
+  setSway(sway: number) {
+    this.sway = sway;
+  }
+
+  /** Where the camera really is, once the breathing is counted. */
+  camera(frame: Frame, time: number): { x: number; y: number; zoom: number } {
+    // The breathing only starts once the photograph is there — before that the
+    // words are still arriving and extra motion just reads as noise.
+    const breath = this.sway * frame.photo;
+    return {
+      x: frame.x + (0.011 * breath * Math.sin(time * 0.47)) / frame.zoom,
+      y: frame.y + (0.009 * breath * Math.sin(time * 0.38 + 1.2)) / frame.zoom,
+      zoom: frame.zoom * (1 + 0.012 * breath * (1 + Math.sin(time * 0.42))),
+    };
+  }
+
   draw(frame: Frame, time: number, colour: number) {
     const gl = this.gl;
     const at = this.at;
@@ -226,17 +289,10 @@ export class PortraitRenderer {
     gl.viewport(0, 0, this.canvas.width, this.canvas.height);
     gl.clear(gl.COLOR_BUFFER_BIT);
 
-    // The breathing only starts once the photograph is there — before that the
-    // words are still arriving and extra motion just reads as noise.
-    const breath = this.sway * frame.photo;
-
+    const camera = this.camera(frame, time);
     gl.uniform1f(at.uSway, this.sway);
-    gl.uniform2f(
-      at.uCam,
-      frame.x + (0.011 * breath * Math.sin(time * 0.47)) / frame.zoom,
-      frame.y + (0.009 * breath * Math.sin(time * 0.38 + 1.2)) / frame.zoom,
-    );
-    gl.uniform1f(at.uZoom, frame.zoom * (1 + 0.012 * breath * (1 + Math.sin(time * 0.42))));
+    gl.uniform2f(at.uCam, camera.x, camera.y);
+    gl.uniform1f(at.uZoom, camera.zoom);
     gl.uniform2f(at.uView, halfW, halfH);
     gl.uniform1f(at.uReveal, frame.reveal);
     gl.uniform1f(at.uPhoto, frame.photo);
@@ -265,14 +321,17 @@ export class PortraitRenderer {
     gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, this.layout.count);
   }
 
-  /** Canvas pixel coordinates → world coordinates, for the magnifier. */
-  toWorld(px: number, py: number, frame: Frame): [number, number] {
+  /** Wait for everything asked of the GPU so far. Costly; never while on show. */
+  settle() {
+    this.gl.readPixels(0, 0, 1, 1, this.gl.RGBA, this.gl.UNSIGNED_BYTE, new Uint8Array(4));
+  }
+
+  /** A point on the picture, as fractions of its width and height → world. */
+  toWorld(u: number, v: number, frame: Frame): [number, number] {
     const [halfW, halfH] = this.view();
-    const clipX = (px / this.canvas.clientWidth) * 2 - 1;
-    const clipY = 1 - (py / this.canvas.clientHeight) * 2;
     return [
-      frame.x + (clipX * halfW) / frame.zoom,
-      frame.y + (clipY * halfH) / frame.zoom,
+      frame.x + ((u * 2 - 1) * halfW) / frame.zoom,
+      frame.y + ((1 - v * 2) * halfH) / frame.zoom,
     ];
   }
 

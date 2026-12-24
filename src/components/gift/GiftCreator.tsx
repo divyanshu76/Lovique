@@ -11,18 +11,21 @@
  * envelope it was never allowed to be long enough to overflow.
  */
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { motion } from "motion/react";
 import { Envelope } from "@/components/envelope/Envelope";
 import { Button } from "@/components/ui/Button";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { RISE, STAGGER, useStill } from "@/components/ui/motion";
+import { canShare, copyText, shareLink } from "@/lib/gift/clipboard";
 import { giftLink } from "@/lib/gift/share";
 import { VideoExport } from "@/components/gift/VideoExport";
 import {
   hostGift,
   hostingAvailable,
+  readWithdrawalKey,
   revokeHosted,
+  withdrawalKey,
   type HostedGiftResult,
 } from "@/lib/gift/upload";
 import type { DecodedPhoto } from "@/lib/image-processing/decode";
@@ -30,7 +33,6 @@ import type { CropTransform } from "@/lib/image-processing/sampler";
 import type { FramingId } from "@/lib/framing";
 import type { StyleMode } from "@/lib/typography-engine/types";
 import {
-  GIFT_DEFAULT,
   LIMITS,
   PAPER_TONES,
   WAX_TONES,
@@ -97,25 +99,105 @@ function Field({
   );
 }
 
+/**
+ * A link, as something to give rather than something to read.
+ *
+ * Neither of these addresses means anything to the person looking at them:
+ * one is three hundred characters of encoded letter, the other a random
+ * token. So they are never printed. What is shown is what the link does and
+ * the two things anyone does with one.
+ */
+function ShareCard({
+  title,
+  note,
+  link,
+  shareTitle,
+}: {
+  title: string;
+  note: string;
+  link: () => string;
+  shareTitle: string;
+}) {
+  const [said, setSaid] = useState<string | null>(null);
+  const native = useSyncExternalStore(NEVER, canShare, () => false);
+
+  useEffect(() => {
+    if (!said) return;
+    const id = window.setTimeout(() => setSaid(null), 3200);
+    return () => window.clearTimeout(id);
+  }, [said]);
+
+  const copy = async () =>
+    setSaid((await copyText(link())) ? "Copied. Paste it wherever you talk to them." : BLOCKED);
+
+  return (
+    <div className="share">
+      <span className="share-mark" aria-hidden="true">
+        <LinkIcon />
+      </span>
+      <div>
+        <p className="share-title">{title}</p>
+        <p className="share-note" role="status">
+          {said ?? note}
+        </p>
+      </div>
+      <div className="share-acts">
+        <Button variant="soft" className="btn-compact" onClick={copy}>
+          Copy link
+        </Button>
+        {native ? (
+          <Button
+            variant="soft"
+            className="btn-compact"
+            onClick={async () => {
+              if (!(await shareLink(link(), shareTitle))) await copy();
+            }}
+          >
+            Share
+          </Button>
+        ) : null}
+      </div>
+    </div>
+  );
+}
+
+const NEVER = () => () => {};
+const BLOCKED = "This browser would not allow copying. Try opening the page in Chrome or Safari.";
+
+function LinkIcon() {
+  return (
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+      <path d="M10 14a4.5 4.5 0 0 0 6.4 0l3-3a4.5 4.5 0 0 0-6.4-6.4l-1 1" />
+      <path d="M14 10a4.5 4.5 0 0 0-6.4 0l-3 3A4.5 4.5 0 0 0 11 19.4l1-1" />
+    </svg>
+  );
+}
+
 export function GiftCreator({
-  initial,
+  gift,
+  onChange,
+  sent,
+  onSent,
   onPreview,
   photo,
   crop,
   framing,
   colour,
 }: {
-  initial?: Partial<GiftConfig>;
+  /** Held by the page, so that looking at the gift does not lose the words. */
+  gift: GiftConfig;
+  onChange: (gift: GiftConfig) => void;
+  /** The gift that has been sent to storage, if one has. */
+  sent: HostedGiftResult | null;
+  onSent: (sent: HostedGiftResult | null) => void;
   /** Opens the finished gift in the full experience. */
-  onPreview: (gift: GiftConfig) => void;
+  onPreview: () => void;
   /** The picture, when there is one to send. */
-  photo?: DecodedPhoto | null;
-  crop?: CropTransform;
-  framing?: FramingId;
-  colour?: StyleMode;
+  photo: DecodedPhoto | null;
+  crop: CropTransform;
+  framing: FramingId;
+  colour: StyleMode;
 }) {
-  const [gift, setGift] = useState<GiftConfig>({ ...GIFT_DEFAULT, ...initial });
-  const [copied, setCopied] = useState(false);
   const still = useStill();
 
   /*
@@ -130,11 +212,11 @@ export function GiftCreator({
   */
   const [hosting, setHosting] = useState(false);
   const [sending, setSending] = useState(false);
-  const [sent, setSent] = useState<HostedGiftResult | null>(null);
   const [trouble, setTrouble] = useState<string | null>(null);
   const [expiresDays, setExpiresDays] = useState<number | null>(null);
   const [passcode, setPasscode] = useState("");
   const [social, setSocial] = useState(false);
+  const [keyCopied, setKeyCopied] = useState<boolean | null>(null);
 
   useEffect(() => {
     let gone = false;
@@ -150,19 +232,9 @@ export function GiftCreator({
     if (!photo) return;
     setSending(true);
     setTrouble(null);
+    setKeyCopied(null);
     try {
-      setSent(
-        await hostGift({
-          photo,
-          gift,
-          crop: crop ?? { zoom: 1, offsetX: 0, offsetY: 0 },
-          framing: framing ?? "portrait",
-          colour: colour ?? "warm",
-          expiresDays,
-          passcode,
-          social,
-        }),
-      );
+      onSent(await hostGift({ photo, gift, crop, framing, colour, expiresDays, passcode, social }));
     } catch (err) {
       setTrouble(err instanceof Error ? err.message : "The gift could not be sent.");
     } finally {
@@ -173,9 +245,10 @@ export function GiftCreator({
   const withdraw = async () => {
     if (!sent) return;
     setSending(true);
+    setTrouble(null);
     try {
       await revokeHosted(sent.token, sent.manageKey);
-      setSent(null);
+      onSent(null);
       setTrouble("That gift has been withdrawn. The photograph is deleted.");
     } catch (err) {
       setTrouble(err instanceof Error ? err.message : "It could not be withdrawn.");
@@ -184,26 +257,10 @@ export function GiftCreator({
     }
   };
 
-  const hostedLink =
-    sent && typeof window !== "undefined"
-      ? `${window.location.origin}/gift/${sent.token}`
-      : null;
+  const set = <K extends keyof GiftConfig>(key: K, value: GiftConfig[K]) =>
+    onChange({ ...gift, [key]: value });
 
-  const set = <K extends keyof GiftConfig>(key: K, value: GiftConfig[K]) => {
-    setGift((g) => ({ ...g, [key]: value }));
-    setCopied(false);
-  };
-
-  const link = useMemo(() => giftLink(gift), [gift]);
-
-  const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(link);
-      setCopied(true);
-    } catch {
-      setCopied(false);
-    }
-  };
+  const shareTitle = "Someone has wrapped something for you";
 
   return (
     <div className="wrap-grid">
@@ -274,23 +331,23 @@ export function GiftCreator({
                 label="Wax"
                 value={gift.wax}
                 onChange={(v) => set("wax", v)}
-                options={(Object.keys(WAX_TONES) as WaxTone[]).map((k) => ({ id: k, label: WAX_TONES[k].label, hint: `${WAX_TONES[k].label} sealing wax` }))}
+                options={(Object.keys(WAX_TONES) as WaxTone[]).map((k) => ({ id: k, label: WAX_TONES[k].label, swatch: WAX_TONES[k].body, hint: `${WAX_TONES[k].label} sealing wax` }))}
               />
             </div>
           </div>
         </motion.div>
         <motion.div variants={RISE} className="contents">
           <div>
-            <span className="label">Stamp</span>
+            <span className="label">Pressed into the wax</span>
             <div className="mt-2">
               <SegmentedControl
-                label="Stamp"
+                label="Pressed into the wax"
                 value={gift.stamp}
                 onChange={(v) => set("stamp", v)}
                 options={[
-                  { id: "blossom" as StampArt, label: "Blossom", hint: "A cherry blossom stamp" },
-                  { id: "heart" as StampArt, label: "Heart", hint: "A heart stamp" },
-                  { id: "monogram" as StampArt, label: "Monogram", hint: "The LOVIQUE monogram" },
+                  { id: "blossom" as StampArt, label: "Blossom", hint: "A cherry blossom" },
+                  { id: "heart" as StampArt, label: "Heart", hint: "A heart" },
+                  { id: "monogram" as StampArt, label: "Monogram", hint: "Your initial, or the LOVIQUE L" },
                 ]}
               />
             </div>
@@ -304,7 +361,7 @@ export function GiftCreator({
                 label="Paper"
                 value={gift.paper}
                 onChange={(v) => set("paper", v)}
-                options={(Object.keys(PAPER_TONES) as PaperTone[]).map((k) => ({ id: k, label: PAPER_TONES[k].label, hint: `${PAPER_TONES[k].label} envelope paper` }))}
+                options={(Object.keys(PAPER_TONES) as PaperTone[]).map((k) => ({ id: k, label: PAPER_TONES[k].label, swatch: PAPER_TONES[k].face, hint: `${PAPER_TONES[k].label} envelope paper` }))}
               />
             </div>
           </div>
@@ -314,29 +371,27 @@ export function GiftCreator({
       <div className="wrap-preview">
         <Envelope gift={gift} />
 
-        <div className="flex w-full flex-wrap gap-3">
-          <Button variant="primary" onClick={() => onPreview(gift)} className="flex-1">
-            Open it yourself
-          </Button>
-          <Button variant="soft" onClick={copy} className="btn-compact flex-1">
-            {copied ? "Link copied" : "Copy the link"}
-          </Button>
-        </div>
+        <Button variant="primary" onClick={onPreview} className="w-full">
+          Open it yourself
+        </Button>
 
-        <p className="wrap-link">{link}</p>
+        <ShareCard
+          title="A link with your words"
+          note="The letter and the envelope. Your photo stays on this device."
+          link={() => giftLink(gift)}
+          shareTitle={shareTitle}
+        />
         <p className="wrap-note">
-          This link carries your words and nothing else. They are written after
-          the <code> # </code>, which browsers never send to a server — so no
-          one, this site included, receives what you wrote. The photograph
-          stays on this device, which also means it will not be there when
-          someone else opens the link: they will see the sample picture.
+          This link never sends what you wrote to a server, this one included. It
+          also means your photograph does not travel with it: opened on another
+          phone, it shows the sample picture.
         </p>
 
         <VideoExport
-          photo={photo ?? null}
-          crop={crop ?? { zoom: 1, offsetX: 0, offsetY: 0 }}
-          framing={framing ?? "portrait"}
-          colour={colour ?? "warm"}
+          photo={photo}
+          crop={crop}
+          framing={framing}
+          colour={colour}
           title={gift.portraitTitle}
           signature={gift.sender}
         />
@@ -352,32 +407,53 @@ export function GiftCreator({
               it. You can take it back at any time.
             </p>
 
-            {sent && hostedLink ? (
+            {sent ? (
               <>
-                <p className="wrap-link">{hostedLink}</p>
-                <p className="wrap-note">
-                  Keep this key somewhere safe. It is the only way to withdraw
-                  the gift, and it is shown once — we store nothing that could
-                  reproduce it.
-                </p>
-                <p className="wrap-link">{sent.manageKey}</p>
-                <div className="flex w-full flex-wrap gap-3">
-                  <Button
-                    variant="soft"
-                    className="btn-compact flex-1"
-                    onClick={() => void navigator.clipboard.writeText(hostedLink)}
-                  >
-                    Copy this link
-                  </Button>
-                  <Button
-                    variant="quiet"
-                    className="btn-compact flex-1"
-                    onClick={withdraw}
-                    disabled={sending}
-                  >
-                    Withdraw the gift
-                  </Button>
+                <ShareCard
+                  title="Your gift is ready"
+                  note="The picture, the letter and the envelope, on any phone."
+                  link={() => `${window.location.origin}/gift/${sent.token}`}
+                  shareTitle={shareTitle}
+                />
+                <div className="share">
+                  <span className="share-mark" aria-hidden="true">
+                    <KeyIcon />
+                  </span>
+                  <div>
+                    <p className="share-title">Your withdrawal key</p>
+                    <p className="share-note" role="status">
+                      {keyCopied === null
+                        ? "For taking the gift back later. It is given out once, and we cannot look it up."
+                        : keyCopied
+                          ? "Copied. Keep it to yourself: whoever has it can delete the gift."
+                          : BLOCKED}
+                    </p>
+                  </div>
+                  <div className="share-acts">
+                    <Button
+                      variant="soft"
+                      className="btn-compact"
+                      onClick={async () =>
+                        setKeyCopied(await copyText(withdrawalKey(sent)))
+                      }
+                    >
+                      Copy key
+                    </Button>
+                    <Button
+                      variant="quiet"
+                      className="btn-compact"
+                      onClick={withdraw}
+                      disabled={sending}
+                    >
+                      Withdraw now
+                    </Button>
+                  </div>
                 </div>
+                {trouble ? (
+                  <p className="notice" role="status">
+                    {trouble}
+                  </p>
+                ) : null}
               </>
             ) : (
               <>
@@ -420,7 +496,11 @@ export function GiftCreator({
                   </span>
                 </label>
 
-                {trouble ? <p className="wrap-note">{trouble}</p> : null}
+                {trouble ? (
+                  <p className="notice" role="status">
+                    {trouble}
+                  </p>
+                ) : null}
 
                 <Button
                   variant="primary"
@@ -435,11 +515,76 @@ export function GiftCreator({
                     There is no photograph to send yet — choose one first.
                   </p>
                 ) : null}
+
+                <TakeBack />
               </>
             )}
           </div>
         ) : null}
       </div>
     </div>
+  );
+}
+
+/**
+ * For the sender who closed the tab. The key they were given is only worth
+ * keeping if there is somewhere to bring it back to.
+ */
+function TakeBack() {
+  const [key, setKey] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [said, setSaid] = useState<string | null>(null);
+
+  const go = async () => {
+    const parts = readWithdrawalKey(key);
+    if (!parts) {
+      setSaid("That does not look like a withdrawal key.");
+      return;
+    }
+    setBusy(true);
+    try {
+      await revokeHosted(parts.token, parts.manageKey);
+      setKey("");
+      setSaid("That gift has been withdrawn. The photograph is deleted.");
+    } catch {
+      setSaid("That gift could not be withdrawn. The key may be wrong, or it may already be gone.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <details className="takeback">
+      <summary>Take back a gift you sent earlier</summary>
+      <label className="label" htmlFor="gift-key">
+        Withdrawal key
+      </label>
+      <input
+        id="gift-key"
+        className="field"
+        type="password"
+        value={key}
+        onChange={(e) => setKey(e.target.value)}
+        autoComplete="off"
+        placeholder="Paste it here"
+      />
+      <Button variant="soft" className="btn-compact" onClick={go} disabled={busy || !key.trim()}>
+        {busy ? "Withdrawing…" : "Withdraw that gift"}
+      </Button>
+      {said ? (
+        <p className="notice" role="status">
+          {said}
+        </p>
+      ) : null}
+    </details>
+  );
+}
+
+function KeyIcon() {
+  return (
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+      <circle cx="8" cy="15" r="4" />
+      <path d="M11 12l8-8M16 7l3 3" />
+    </svg>
   );
 }

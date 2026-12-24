@@ -14,7 +14,16 @@ import { storageReady, putObject } from "@/lib/storage/r2";
 import { newObjectKey, newToken, hashManageKey, hashPasscode } from "@/lib/gift/record";
 import { writeGift } from "@/lib/gift/store";
 import { sanitiseGift } from "@/lib/gift/types";
-import { allow, caller, sniffImage, MAX_PHOTO_BYTES } from "@/lib/gift/guard";
+import {
+  allow,
+  boundedForm,
+  caller,
+  newGiftCeiling,
+  refund,
+  sniffImage,
+  MAX_PHOTO_BYTES,
+  TooLarge,
+} from "@/lib/gift/guard";
 import { sanitiseCrop } from "@/lib/gift/store";
 import { randomBytes } from "node:crypto";
 import { DEFAULT_FRAMING } from "@/lib/framing";
@@ -25,6 +34,8 @@ export const runtime = "nodejs";
 const MAX_BODY_BYTES = MAX_PHOTO_BYTES + 256 * 1024;
 /** Longer than any gift anyone writes, shorter than anything worth parsing. */
 const MAX_JSON_CHARS = 8_000;
+
+const EVERYONE = "new:all";
 
 export async function POST(req: Request) {
   if (!storageReady()) {
@@ -37,25 +48,13 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "Too many gifts just now." }, { status: 429 });
   }
 
-  /*
-    Refuse the body before reading it.
-
-    The photograph's size was checked after formData() had already parsed
-    the whole request, which is the wrong way round: by then the thing you
-    were going to reject is in memory. Content-Length is not binding — a
-    chunked request simply omits it — so this is a cheap first gate and not
-    the only one; the per-part check below still stands.
-  */
-  const declared = Number(req.headers.get("content-length") ?? "");
-  if (Number.isFinite(declared) && declared > MAX_BODY_BYTES) {
-    return NextResponse.json({ error: "That is too large to send." }, { status: 413 });
-  }
-
   let form: FormData;
   try {
-    form = await req.formData();
-  } catch {
-    return NextResponse.json({ error: "Could not read that." }, { status: 400 });
+    form = await boundedForm(req, MAX_BODY_BYTES);
+  } catch (err) {
+    return err instanceof TooLarge
+      ? NextResponse.json({ error: "That is too large to send." }, { status: 413 })
+      : NextResponse.json({ error: "Could not read that." }, { status: 400 });
   }
 
   const file = form.get("photo");
@@ -84,7 +83,21 @@ export async function POST(req: Request) {
   const manageKey = randomBytes(24).toString("base64url");
   const photoKey = newObjectKey("p");
 
-  await putObject(photoKey, bytes, type);
+  // Charged last, for a real photograph about to be stored, so that junk
+  // requests cannot use up what everybody shares.
+  if (!allow(EVERYONE, newGiftCeiling(), 60 * 60 * 1000)) {
+    return NextResponse.json(
+      { error: "Too many gifts are being made just now. Try again in a while." },
+      { status: 429 },
+    );
+  }
+
+  try {
+    await putObject(photoKey, bytes, type);
+  } catch (err) {
+    refund(EVERYONE);
+    throw err;
+  }
 
   await writeGift({
     v: 1,

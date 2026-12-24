@@ -35,6 +35,11 @@ out float vTurn;
 flat out vec3 vRnd;
 flat out float vFirst;
 
+vec2 drift(vec2 p) {
+  return vec2(sin(uTime * 0.75 + p.y * 11.0 + p.x * 3.0) * 0.0036,
+              sin(uTime * 0.95 + p.x * 8.0 - p.y * 5.0) * 0.0028);
+}
+
 void main() {
   // The magnifier is an ellipse, a little wider than tall, so a fingertip
   // covers a believable patch of a face rather than a circle of text.
@@ -46,10 +51,10 @@ void main() {
   if (rnd.w <= 0.0) {
     // A slow drift, two sines per axis, so the whole picture breathes like
     // cloth instead of sitting dead still. The opening word is exempt: it has
-    // to stay put while it is being typed.
-    at += uSway * (
-      vec2(sin(uTime * 0.75 + place.y * 11.0 + place.x * 3.0) * 0.0036,
-           sin(uTime * 0.95 + place.x * 8.0 - place.y * 5.0) * 0.0028)
+    // to stay put while it is being typed. So the cloth is held at the middle,
+    // where that word is; left loose there, the drift is most of a line high,
+    // and the next line slid back and forth across it.
+    at += uSway * (0.75 * (drift(place.xy) - drift(vec2(0.0)))
       + place.w * 0.08 * vec2(1.2 * sin(uTime * (0.7 + rnd.x * 0.6) + rnd.x * 6.2832),
                                     cos(uTime * (0.8 + rnd.y * 0.6) + rnd.y * 6.2832)));
   }

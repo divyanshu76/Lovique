@@ -1,5 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import "./globals.css";
+import atlas from "@/lib/typography-engine/atlas-words.json";
+import "./envelope.css";
 
 export const metadata: Metadata = {
   title: "LOVIQUE — every pixel holds a little love",
@@ -32,6 +34,9 @@ export default function RootLayout({
         */}
         {/* eslint-disable-next-line @next/next/no-css-tags */}
         <link rel="stylesheet" href="/fonts/fonts.css" />
+        {/* The letters the portrait is made of. Wanted by every page here, and
+            otherwise not asked for until all of the script has run. */}
+        <link rel="preload" as="fetch" crossOrigin="anonymous" href={`/atlas/sharp.webp?v=${atlas.v}`} />
       </head>
       <body>{children}</body>
     </html>

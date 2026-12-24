@@ -81,9 +81,6 @@ export class PetalDrift {
   private w = 0;
   private h = 0;
   private dpr = 1;
-  private frame = 0;
-  private last = 0;
-  private running = false;
 
   /** 0 while the entrance plays, 1 once the air is full. Driven by GSAP. */
   readonly entrance = { value: 0 };
@@ -146,26 +143,12 @@ export class PetalDrift {
     this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   }
 
-  start() {
-    if (this.running) return;
-    this.running = true;
-    this.last = performance.now();
-    const loop = (now: number) => {
-      if (!this.running) return;
-      this.frame = requestAnimationFrame(loop);
-      // Clamped: a backgrounded tab returns with a huge delta, and without
-      // this every petal teleports to the bottom of the screen at once.
-      const dt = Math.min(0.05, (now - this.last) / 1000);
-      this.last = now;
-      this.step(now / 1000, dt);
-      this.draw(now / 1000);
-    };
-    this.frame = requestAnimationFrame(loop);
-  }
-
-  stop() {
-    this.running = false;
-    cancelAnimationFrame(this.frame);
+  /** Move on by `dt` seconds and draw. The clock belongs to the caller. */
+  beat(t: number, dt: number) {
+    // Clamped: a backgrounded tab returns with a huge delta, and without this
+    // every petal teleports to the bottom of the screen at once.
+    this.step(t, Math.min(0.08, dt));
+    this.draw(t);
   }
 
   /** One still frame, for readers who have asked for no movement. */

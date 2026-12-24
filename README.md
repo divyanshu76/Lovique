@@ -1,18 +1,20 @@
 # LOVIQUE
 
 Upload a photograph and watch it rewrite itself out of the words “I love you”, in
-97 languages. Everything happens on the device: the photograph is decoded, re-exposed
-and turned into a texture in the browser, and it is never sent anywhere.
+97 languages. The making of it happens on the device: the photograph is decoded,
+re-exposed and turned into a texture in the browser. It leaves the device in one case
+only, which is a sender choosing to host it so that it opens on somebody else's phone —
+see [Cloudflare R2](#sending-the-picture-cloudflare-r2).
 
-Built as a close recreation of `https://giftiee.in/love-photo`. The inspection that
-preceded it — what was observed, what was verified from the site's own public assets,
-and what is hypothesis — is written up in [AUDIT.md](AUDIT.md).
+Built as a close recreation of `https://giftiee.in/love-photo`, worked out from that
+site's own public pages.
 
 ```powershell
 npm install; if ($?) { npm run dev }
 ```
 
-Then open http://localhost:3000.
+Then open http://localhost:3000. The checks are `npm run lint`, `npm run typecheck` and
+`npm test`; the tests need nothing installed beyond Node 24.
 
 ---
 
@@ -47,6 +49,13 @@ re-implement shaping, and would get it wrong.
 Two atlases come out of that pass: a sharp alpha mask for the letterforms, and a
 quarter-size blurred one for the halo that makes four-pixel text read as light rather than
 as dirt.
+
+The atlas is the same on every device, so it is **made ahead of time**: `node
+tools/bake-atlas.mjs` runs that very code in headless Chrome and saves two greyscale
+pictures and a list of where each word is. The browser's text engine still does the
+shaping; it just does it once, for everybody, instead of on every visitor's phone. If the
+pictures do not arrive the page builds the atlas itself, as it always used to. Run the
+script again after changing a phrase or a font — `npm test` fails until you do.
 
 ### Why the photograph is re-exposed before anything is drawn
 
@@ -119,43 +128,72 @@ so a pale surface behind them would show almost nothing. It is framed in clay
 and sits in the page like lacquer in a tray, but the dark inside the frame is
 load-bearing, not a style choice.
 
+## Keeping it smooth
+
+Four things made a phone stutter, and none of them was the portrait itself.
+
+**Too much going on at once.** The portrait, the petals and the butterflies each ran a loop
+of their own. There is one now, in [`pulse.ts`](src/lib/render/pulse.ts): the portrait goes
+first, and the scenery gives way while you scroll or when frames run long. Nothing is drawn
+for a hidden tab or a portrait that is off the screen.
+
+**Work in one breath.** Building the atlas, toning the photograph and shaping the butterfly
+wings each held the page still for as long as they took. The atlas is baked, photographs are
+decoded and toned in a [worker](src/lib/image-processing/prepare.worker.ts) (with a path
+that yields on the main thread where there is none), shaders compile in the background, and
+the wings no longer make thirty million comparisons to find their own edges.
+
+**The address bar.** It changes the window's height all the way through a scroll, and every
+canvas was resized to follow. They are sized for the tallest the screen gets, and left.
+
+**A picture sharper than the device could draw.** [`governor.ts`](src/lib/render/governor.ts)
+watches how long frames really take. It lowers the canvas resolution when they run long,
+raises it again slowly, and settles at an even thirty when pixels turn out not to be the
+problem.
+
+Before and after, measured back to back on one machine: headless Chrome emulating a 390×844
+phone at 3× density with the processor slowed four times, on Intel Iris Xe graphics. **This is
+emulation, not a phone.** It says what got cheaper, not what any given handset will do.
+
+| | before | after |
+| --- | --- | --- |
+| longest block while loading | 1127 ms | 248 ms |
+| blocked in total while loading | 2228 ms | 597 ms |
+| at rest | 48 fps | 60 fps |
+| scrolling | 44 fps | 60 fps |
+| address bar sliding, canvas resizes | 40 | 0 |
+| large photo to cropper | 765 ms | 291 ms |
+| dragging the crop | 42 fps | 60 fps |
+| longest block on “Use this photo” | 465 ms | 76 ms |
+| longest block on changing the framing | 594 ms | none |
+
 ## The envelope
 
-The gift arrives as a letter. There is a sealed envelope with the
-recipient's name on it, a stamp, and wax over the flap; breaking the seal
-folds the flap back, draws the letter out, opens it, and hands over to the
-portrait.
+The gift arrives as a letter: a sealed envelope with the recipient's name written on it. The
+camera moves in, the wax cracks and falls away in pieces, the flap bends back on itself, a
+folded letter rises out of the pocket, opens in three, and waits to be read.
 
-**It is CSS 3D, not WebGL, and that is the considered choice.** An envelope
-is four flat panels folded along three creases — there is no curvature in it
-anywhere, so a renderer would buy nothing but a second GL context. CSS gives
-real perspective, real depth sorting between the panels, and text that stays
-text, which matters because the recipient's name is written on it. The
-panels are layered on `translateZ` in paper order, the flap hinges on the
-top crease, and the letter is lifted toward the viewer as it is drawn out —
-which is both what happens and what keeps it clear of the folded flap.
+**It is CSS 3D over baked paper.** The motion needs real perspective, real depth order and
+text that stays text, which CSS has, and no second WebGL context, which a phone would feel.
+What CSS cannot do is paper, so [`bake-envelope.mjs`](tools/bake-envelope.mjs) does that
+ahead of time: a height field of fibre, folds, layered thickness and soft edges, lit from
+the same upper left as everything else, for each of the three papers. One envelope is about
+110 KB of pictures.
 
-**The seal is wax, not a disc.** It is lumpy at the rim because wax squeezes
-out unevenly under a press; the emboss is a dark edge where the press pushed
-down and a lit edge where the wax rose beside it; and there is one small
-gloss rather than an even sheen. It breaks into five wedges that are each
-the same shape clipped — so they fit back together exactly, and they fly
-apart rather than fading out.
+**The flap is six strips, not one board**, each hinged on the last, so that it curls as it
+lifts. The back of it is the lining.
 
-**The paper has fibre.** High-frequency turbulence, squashed on one axis,
-rendered to a data URI — a few hundred bytes, and the difference between
-paper and a flat fill. The three folded-in flaps show as creases across the
-face, with the bottom one on top of the other two, because that is the order
-they are folded in.
+**The seal is pressed on the spot**, because it carries the sender's initial.
+[`wax.ts`](src/lib/envelope/wax.ts) builds a height field — a pooled rim, a stamped well, the
+emblem raised in it — and lights it. The six pieces it breaks into are cut from the same
+pixels, so together they are exactly the seal.
 
-**One timeline runs all of it**, and all three stages are mounted from the
-first frame and stacked on one grid cell. Mounting them as the sequence
-reached them meant GSAP built tweens against elements that did not exist
-yet — and the scene change re-ran the effect that owned the timeline and
-tore it down halfway. It also wastes the best thing about an envelope: the
-thirty seconds the recipient spends opening it are thirty seconds the
-typography engine spends building its atlas, so the picture is already
-drawing by the time it is uncovered.
+**The letter waits.** It gives a reading time that grows with its length, stops the clock
+altogether if it is touched, and always has a button to go on.
+
+**One timeline runs all of it**, and every stage is mounted from the first frame, so nothing
+is built halfway through. Under `prefers-reduced-motion` the envelope simply opens to the
+letter, and the portrait is a finished still with a button that plays it.
 
 ## What the link carries, and what it cannot
 
@@ -182,7 +220,16 @@ per request but identical for every gift, because the gift's words live in
 the fragment and a crawler never receives the fragment. A per-gift card
 would mean putting the gift somewhere a crawler can read it.
 
-## Four things that were broken, and why
+## Things that were broken, and why
+
+**The portrait did not play after the letter.** The engine was tied to the canvas in the
+editor, which left the page when the gift opened; the gift had a new canvas that nothing ever
+drew on. The scene owns its canvas now ([`scene.ts`](src/lib/typography-engine/scene.ts)) and
+carries it, context and all, to whichever stage is on screen.
+
+**“I love you” was run over by the line below it.** Every word sways but that one, which has
+to hold still to be typed, and the sway was most of a line high. The sway is now measured
+from where that word is.
 
 **The portrait arrived as a black rectangle.** The sequence restarted the
 picture's film at zero when it handed over, and the film's first four and a
@@ -242,6 +289,10 @@ right tool; the recipient path is not one of them.
 The browser re-encodes the picture before sending it, which drops EXIF —
 and with it the camera, the timestamp and often the street it was taken on.
 
+The page never prints a storage address, a gift's address or a key. The link and the
+withdrawal key are buttons that copy; the key is shown to nobody and can be pasted back
+later to take a gift down.
+
 ### Setting it up
 
 Copy `.env.example` to `.env.local` and fill in four values from a
@@ -274,7 +325,14 @@ several instances each gets its own allowance, and a serverless deployment
 may hand out a fresh one per cold start. Put a real limiter at the edge
 before this faces the public internet.
 
-The manage key is shown **once** and stored only as a hash. Lose it and the
+Three ceilings hold whatever a caller claims to be. A request is cut off once it has *sent*
+too much, not when it admits to it. One process stores at most `GIFT_MAX_PER_HOUR` gifts an
+hour from everyone together (200 if unset), counted only when a real photograph is about to
+be stored. And the list of callers has a maximum size, which the shared limits are never
+pushed out of. The cost of the second is that somebody determined can use the hour up and
+make everyone wait; the alternative was a storage bill with no upper limit.
+
+The manage key is given out **once** and stored only as a hash. Lose it and the
 gift can no longer be withdrawn. That is the price of having no accounts.
 
 A social card already cached by a chat service is beyond reach. Revoking
@@ -306,10 +364,10 @@ their own turns, and beat faster climbing than gliding — all from one path
 derivative rather than a state machine. The scene holds nothing else: no
 ground, no lights, a transparent clear colour.
 
-**The branches are drawn, not photographed.** A cutout has one resolution, one
-light direction and a rectangle around it, and all three show. These are a path
-and a handful of five-petal blossoms, so they stay sharp at any size and take
-their colours from the same tokens as everything else.
+**The branches are grown, not photographed.** [`branch-growth.ts`](tools/branch-growth.ts)
+grows them and `tools/bake-branches.mjs` saves each as a picture. Drawn live, as thousands
+of vector shapes swaying for ever, they were the most expensive thing on the page at rest. A
+phone now gets an occasional gust instead, and none while it is scrolling.
 
 **None of it blocks the picture.** Three.js is a dynamic import, so it is not in
 the bundle that has to get a photograph on screen, and the whole layer only
@@ -354,11 +412,10 @@ always was. Everything collapses under `prefers-reduced-motion`.
 script has its own self-hosted Noto subset, built character-exactly from the phrases that
 actually appear (25 scripts in about 1.3 MB total), so the app never contacts a font CDN.
 
-Before the atlas is built, every language is tested: its first non-Latin character is
+While the atlas is being made, every language is tested: its first non-Latin character is
 rendered and compared against an unmappable codepoint. If the two are the same picture, the
-font has nothing and **that language is dropped** rather than shipped as tofu. The panel
-reports how many survived on your device. On Windows 11 with the bundled subsets that is
-all 97.
+font has nothing and **that language is dropped** rather than shipped as tofu. The baking
+script refuses to finish if any is, so all 97 are in the atlas everybody gets.
 
 The fonts are loaded before the atlas is rasterised, not alongside it. That is a
 correctness requirement, not an optimisation: the atlas is built once from whatever is
@@ -368,9 +425,12 @@ permanently. See [`font-support.ts`](src/lib/language-library/font-support.ts).
 ## Privacy
 
 The photograph is decoded with `createImageBitmap`, drawn into a canvas, tone-mapped, and
-uploaded to a WebGL texture. It never touches a network. There is no backend, no storage
-and no analytics. `ImageBitmap.close()` releases the pixels when you choose another photo
-or leave.
+uploaded to a WebGL texture. None of that touches a network, and there are no analytics.
+`ImageBitmap.close()` releases the pixels when you choose another photo or leave.
+
+If the sender hosts the gift, a re-encoded copy of the photograph without its EXIF goes to
+private storage. That is the only way it ever leaves, and the editor says so beside the
+button.
 
 ## Keeping it as a video
 
@@ -382,10 +442,15 @@ onto a canvas that is never in the document: the sakura background, the portrait
 the same WebGL engine the page uses, petals, the title and the closing card. No part of
 the interface can appear in it because no part of the interface is ever drawn into it.
 
-The film is a pure function of time. `frameAt(t)` already was, the petals run off a seeded
-PRNG, and the portrait's own thirty-one-second sequence is mapped into eighteen by a
-monotone, eased curve — so the same inputs give the same film, and a slow machine drops
-frames rather than producing a shorter one.
+It has a shape of its own ([`storyboard.ts`](src/lib/video/storyboard.ts)): in among the
+words, back until they are a photograph, a slow lean towards the face while a few of the words
+rise out of the picture in colour, then the portrait as a framed print with its title, and
+the LOVIQUE card last. The raised words keep off faces and stay in shot. All of it is a pure
+function of time and seeded randomness, so the same inputs give the same film, and a slow
+machine drops frames rather than producing a shorter one.
+
+It is a different thing from the live portrait and is called something different. The page
+never shows one as if it were the other.
 
 `src/lib/video/record.ts` turns that into a file. WebCodecs was the other candidate and
 would have allowed faster-than-real-time rendering, but it hands back raw chunks and needs
@@ -393,7 +458,8 @@ a container written by hand; a subtly wrong MP4 plays in the one player you test
 nowhere else. MediaRecorder writes a container the platform vouches for. The canvas is
 captured with `captureStream(0)`, so every frame in the file is one this code asked for,
 pushed at a fixed thirty a second — once per animation frame produced duplicate
-timestamps on a fast display, which some players will not accept.
+timestamps on a fast display, which some players will not accept. The encoder and the GPU are
+run through a rehearsal first, because both stall on their first frames.
 
 MP4/H.264 is tried first and WebM/VP9 is the fallback; whichever is used is named in the
 interface before you start, and in the file's extension. Export height is 1080, dropping
@@ -414,6 +480,10 @@ still lifted out of it.
   "The landing sample" below for how to replace it. The drawing reads as two people, but it
   is plainly an illustration, and until a photograph is dropped in that is the one place the
   recreation visibly differs from the reference.
+- **Speed was measured in emulation**, on one laptop. It has not been run on a physical phone,
+  and Safari has not been tried at all.
+- **The opening has one or two long frames** of about a tenth of a second, where the letter
+  comes free of the pocket. The rest of it keeps to 58 frames a second or better.
 - **WebGL 2 is required.** There is no Canvas 2D fallback; a browser without WebGL 2 is
   told so plainly instead of being shown a worse portrait. WebGL 2 is available in every
   current browser, Safari included.
@@ -485,19 +555,30 @@ src/
     photo-cropper/            4:5 frame, drag and pinch
     style-selector/           Warm ivory / Full colour
     custom-title/             the closing words
-  hooks/usePortrait.ts        the render loop, the clock and the pointer
+    envelope/                 envelope, wax seal, letter
+    gift/                     the editor, the opening, the hosted page
+  hooks/usePortrait.ts        gives a component the scene
   lib/
+    render/                   the one frame loop, the governor, yielding
     typography-engine/
-      atlas.ts                whole-word glyph atlas + tofu detection
+      scene.ts                owns the canvas, the clock and the pointer
+      atlas.ts                whole-word glyph atlas, fetched or built
+      atlas-words.json        where each word is in the baked atlas
       layout.ts              where every word sits, in world coordinates
       shaders.ts              the two shaders
       portrait-gl.ts          the instanced renderer
       timeline.ts             the choreography, as one pure function
     image-processing/
       decode.ts               local decode, EXIF orientation, size limits
+      prepare.worker.ts       the same, off the main thread
       tone.ts                 re-exposure, vignette, tour spots
       sampler.ts              crop geometry, shared by cropper and renderer
       demo-artwork.ts         the drawn sample
     language-library/         97 languages, font manifest, font preloading
+    envelope/wax.ts           presses a seal
+    gift/                     links, records, limits, upload
+    video/                    storyboard, film, recorder
 scripts/fetch-fonts.mjs       builds the self-hosted subsets in public/fonts
+tools/bake-*.mjs              makes public/atlas, public/envelope, public/branch
+tests/                        npm test
 ```

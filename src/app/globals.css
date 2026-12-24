@@ -45,48 +45,50 @@
   --panel: #262c27;
 
   /* --- claymorphism -----------------------------------------------------
-     Clay reads as clay because of three lights, not one shadow: a cool
-     ambient shadow below, a warm key shadow nearer the surface, and a pale
-     highlight along the top edge where the light lands. Softening all three
-     and keeping the radius generous is what separates a premium surface from
-     an inflated cartoon one.
+     Clay is a soft solid, and three things say so: a pale edge where the
+     light lands, a warm shade gathering on the far side of the same surface,
+     and a shadow on the ground beneath. The light is up and to the left, so
+     the highlight is always top-left and everything else is down and right.
 
-     The light is up and slightly left, so every offset below is +y. */
+     One recipe, four depths. A surface is at rest, lifted, pressed, or a
+     well that things are put into — and nothing on the page invents a fifth.
+     `--clay-shade` is the colour of a surface's own shadowed side; a sakura
+     button shades to rose, not to grey, which is what keeps it from looking
+     like plastic. */
   --clay-surface: #fde8d3;
-  --clay-surface-2: #ffffff;
-  --clay-sunken: #f2e3d4;
+  --clay-surface-2: #fffaf4;
+  --clay-sunken: #f3e0cd;
+  --clay-shade: 196 138 104;
 
   --clay-lift:
-    0 1px 1px rgb(101 113 102 / 0.05),
-    0 7px 14px -6px rgb(101 113 102 / 0.17),
-    0 18px 34px -14px rgb(101 113 102 / 0.21),
-    inset 0 1.5px 0 rgb(255 255 255 / 0.85),
-    inset 0 -2px 3px rgb(101 113 102 / 0.07);
+    inset 2px 2.5px 3px rgb(255 255 255 / 0.78),
+    inset -3px -5px 9px rgb(var(--clay-shade) / 0.17),
+    1px 2px 3px rgb(101 113 102 / 0.1),
+    4px 11px 20px -8px rgb(101 113 102 / 0.26),
+    8px 22px 36px -20px rgb(101 113 102 / 0.28);
 
   --clay-lift-hover:
-    0 2px 2px rgb(101 113 102 / 0.05),
-    0 12px 20px -8px rgb(101 113 102 / 0.2),
-    0 28px 46px -18px rgb(101 113 102 / 0.24),
-    inset 0 1.5px 0 rgb(255 255 255 / 0.9),
-    inset 0 -2px 3px rgb(101 113 102 / 0.06);
+    inset 2px 2.5px 3px rgb(255 255 255 / 0.86),
+    inset -3px -5px 9px rgb(var(--clay-shade) / 0.15),
+    1px 3px 4px rgb(101 113 102 / 0.09),
+    6px 16px 26px -10px rgb(101 113 102 / 0.28),
+    12px 30px 46px -22px rgb(101 113 102 / 0.3);
 
   /* Pressed: the surface sits down into its own shadow. */
   --clay-press:
-    0 1px 2px rgb(101 113 102 / 0.08),
-    inset 0 2px 5px rgb(101 113 102 / 0.16),
-    inset 0 -1px 0 rgb(255 255 255 / 0.5);
+    inset 3px 4px 7px rgb(var(--clay-shade) / 0.34),
+    inset -2px -2px 3px rgb(255 255 255 / 0.5),
+    1px 1px 2px rgb(101 113 102 / 0.1);
 
-  /* Inset, for anything you type or choose into. */
+  /* A well, for anything you type or choose into. */
   --clay-well:
-    inset 0 2px 5px rgb(101 113 102 / 0.14),
-    inset 0 -1.5px 0 rgb(255 255 255 / 0.75),
-    0 1px 0 rgb(255 255 255 / 0.6);
+    inset 2px 3px 6px rgb(var(--clay-shade) / 0.3),
+    inset -2px -2px 3px rgb(255 255 255 / 0.72);
 
-  --clay-radius: 22px;
-  --clay-radius-sm: 14px;
+  --clay-radius: 28px;
+  --clay-radius-sm: 18px;
   --clay-radius-pill: 999px;
 
-  /* The wordmark: rounded, soft-cornered, set heavy and wide. */
   /* The wordmark. Nunito at 800: rounded terminals, heavy enough to
      hold the eye, and already self-hosted for the body text. */
   --font-wordmark: "Nunito", ui-rounded, system-ui, sans-serif;
@@ -96,6 +98,8 @@
   --font-caption: Georgia, "Noto Serif", "Times New Roman", serif;
 
   --ease: cubic-bezier(0.22, 0.61, 0.36, 1);
+  /* A touch of give at the end. For things that are pressed or slid. */
+  --spring: cubic-bezier(0.34, 1.36, 0.5, 1);
 }
 
 * {
@@ -106,24 +110,38 @@ html {
   overflow-x: clip;
 }
 
+html {
+  background: var(--mint);
+}
+
 body {
   margin: 0;
-  /* The whole background. Nothing is drawn over this but petals, two or
-     three butterflies and the corner branches, so it has to carry the page
-     on its own — and it does, because it is meant to be quiet. */
-  /* Quiet on purpose. The product is the loudest thing on this page, and
-     everything behind it is a wash the eye can rest on: mint at the top,
-     warming very slightly towards the cream at the foot, with two soft
-     blooms of colour placed well away from where the portrait sits. */
-  background:
-    radial-gradient(70rem 48rem at 88% 4%, rgb(153 205 216 / 0.34), transparent 62%),
-    radial-gradient(56rem 42rem at 6% 92%, rgb(243 195 178 / 0.3), transparent 60%),
-    linear-gradient(176deg, #e4f0e9 0%, var(--mint) 34%, #ecf0e4 70%, var(--cream) 100%)
-    fixed;
   color: var(--ink);
   font-family: var(--font-body);
   -webkit-font-smoothing: antialiased;
   overflow-x: clip;
+}
+
+/* The whole background: quiet on purpose, mint at the top, warming towards
+   cream at the foot, with two soft blooms of colour placed well away from
+   where the portrait sits.
+
+   A layer of its own rather than `background-attachment: fixed`. That asks
+   the browser to repaint the wash behind everything on every scrolled frame,
+   and most phones either refuse or stutter. This is painted once, and sized
+   to the tallest the screen gets so the address bar cannot stretch it. */
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0 0 auto;
+  z-index: -1;
+  height: 100lvh;
+  pointer-events: none;
+  background:
+    radial-gradient(70rem 48rem at 88% 4%, rgb(153 205 216 / 0.34), transparent 62%),
+    radial-gradient(56rem 42rem at 6% 92%, rgb(243 195 178 / 0.3), transparent 60%),
+    linear-gradient(176deg, #e4f0e9 0%, var(--mint) 34%, #ecf0e4 70%, var(--cream) 100%);
+  transform: translateZ(0);
 }
 
 /* --- atmosphere ----------------------------------------------------------
@@ -143,19 +161,24 @@ body {
   inset: 0;
   display: block;
   width: 100%;
-  height: 100%;
+  /* Height is set once by the component, in pixels, for the same reason. */
 }
 
 /* --- corner branches ------------------------------------------------------
    Tucked into the corners and no larger than a corner needs. They sit under
-   the content and are faint enough that a word can cross one safely. */
+   the content and are faint enough that a word can cross one safely.
+
+   Painted pictures, swayed by the compositor. Two periods that do not divide
+   into each other, so the air never settles into a visible loop, and the
+   near blossom a beat behind the limb that carries it. */
 
 .corner-branch {
   position: fixed;
   z-index: 0;
   width: clamp(13rem, 24vw, 22rem);
-  opacity: 0.85;
   pointer-events: none;
+  animation: branch-in 1.5s var(--ease) 0.2s both;
+  --faint: 0.85;
 }
 
 .corner-top-left {
@@ -174,24 +197,89 @@ body {
   bottom: -3rem;
   width: clamp(10rem, 18vw, 16rem);
   transform: scale(-1, -1);
-  opacity: 0.6;
+  --faint: 0.6;
 }
 
+/* On a phone the corners are closer together, and the branches with them. */
 @media (max-width: 640px) {
   .corner-bottom-right {
     display: none;
   }
 
   .corner-branch {
-    opacity: 0.68;
+    width: clamp(11rem, 52vw, 15rem);
+    --faint: 0.68;
   }
+
+  .corner-top-left {
+    top: -4.6rem;
+    left: -3.6rem;
+  }
+
+  .corner-top-right {
+    top: -4.4rem;
+    right: -3.8rem;
+  }
+}
+
+.branch-breeze {
+  position: relative;
+  transform-origin: 8% 6%;
+  animation: branch-sway 13s ease-in-out infinite;
+  will-change: transform;
+}
+
+.branch-breeze img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.branch-near {
+  position: absolute;
+  inset: 0;
+  animation: blossom-lag 17s ease-in-out infinite;
+  will-change: transform;
+}
+
+/* On a touch screen the sway comes in gusts instead (CornerBranch.tsx). Even a
+   compositor-only animation makes the browser assemble a new frame of the
+   whole page, sixty times a second, for as long as it runs. */
+@media (pointer: coarse) {
+  .branch-breeze,
+  .branch-near {
+    animation: none;
+    will-change: auto;
+  }
+}
+
+@keyframes branch-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: var(--faint);
+  }
+}
+
+@keyframes branch-sway {
+  0%, 100% { transform: rotate(0deg); }
+  28% { transform: rotate(0.75deg); }
+  53% { transform: rotate(-0.4deg); }
+  76% { transform: rotate(0.5deg); }
+}
+
+@keyframes blossom-lag {
+  0%, 100% { transform: translate(0, 0); }
+  33% { transform: translate(2px, -1.3px); }
+  67% { transform: translate(-1.5px, 1px); }
 }
 
 .page {
   position: relative;
   z-index: 1;
   display: flex;
-  min-height: 100dvh;
+  min-height: 100svh;
   flex-direction: column;
   isolation: isolate;
 }
@@ -253,11 +341,6 @@ body {
   border-radius: var(--clay-radius);
   background: var(--clay-surface);
   box-shadow: var(--clay-lift);
-  transition: box-shadow 0.4s var(--ease);
-}
-
-.panel:hover {
-  box-shadow: var(--clay-lift-hover);
 }
 
 @media (min-width: 960px) {
@@ -286,44 +369,106 @@ body {
 }
 
 /* Blossom-light around the panel. Outside its edges, because the canvas is
-   opaque and anything under it would never be seen. */
+   opaque and anything under it would never be seen. The softness is in the
+   gradient's own stops: a blur filter here had to be re-run over an area
+   larger than the picture every time anything above it moved. */
 .stage-wrap::before {
   content: "";
   position: absolute;
   z-index: -1;
-  inset: -11% -8%;
-  border-radius: 50%;
+  inset: -13% -11%;
   background: radial-gradient(
     closest-side,
-    rgb(243 195 178 / 0.55),
-    rgb(253 232 211 / 0.3) 55%,
-    transparent 76%
+    rgb(243 195 178 / 0.5),
+    rgb(243 195 178 / 0.4) 40%,
+    rgb(248 214 196 / 0.2) 68%,
+    rgb(253 232 211 / 0.06) 86%,
+    transparent
   );
-  filter: blur(36px);
   pointer-events: none;
 }
 
 .stage {
-  --stage-h: 52dvh;
+  /* Measured against the screen with its address bar showing. The dynamic
+     unit is tempting, but it resizes the picture continuously while the bar
+     slides away — which is to say, throughout every scroll. */
+  --stage-h: 54svh;
   position: relative;
+  isolation: isolate;
   overflow: hidden;
   width: min(100%, calc(var(--stage-h) * var(--aspect)));
   /* The stage matches the framing exactly, so the whole picture is always on
      screen: there is no crop and nothing runs off an edge. */
   aspect-ratio: var(--aspect);
-  border-radius: 1.5rem;
+  border-radius: 1.75rem;
   background: var(--panel);
+  /* A tray: a clay rim that catches the light, with lacquer set into it. */
   box-shadow:
-    inset 0 0 0 1px rgb(253 232 211 / 0.18),
-    0 1px 2px rgb(57 65 58 / 0.3),
-    0 30px 64px -28px rgb(38 44 39 / 0.55);
-  touch-action: none;
+    0 0 0 5px #fbe3cf,
+    -1px -1.5px 0 6px rgb(255 255 255 / 0.85),
+    2px 3px 0 6px rgb(214 164 134 / 0.5),
+    5px 14px 26px -4px rgb(101 113 102 / 0.36),
+    10px 34px 54px -20px rgb(57 65 58 / 0.44);
+  /* Up and down belongs to the page. Only once a finger has rested on the
+     picture does the magnifier take over; see scene.ts. */
+  touch-action: pan-y pinch-zoom;
   user-select: none;
-  transition: opacity 0.28s var(--ease);
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
 }
 
-.stage[data-swapping="true"] {
-  opacity: 0.25;
+/* A new picture lifts out of the dark, once. */
+.stage-lift {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  background: var(--panel);
+  pointer-events: none;
+  animation: lift 0.55s var(--ease) both;
+}
+
+@keyframes lift {
+  to {
+    opacity: 0;
+    visibility: hidden;
+  }
+}
+
+.stage-failed {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  display: grid;
+  place-items: center;
+  padding: 1.75rem;
+  text-align: center;
+  color: var(--cream);
+}
+
+.stage-busy {
+  position: absolute;
+  z-index: 3;
+  bottom: 0.9rem;
+  inset-inline: 0;
+  width: fit-content;
+  max-width: calc(100% - 2rem);
+  margin-inline: auto;
+  padding: 0.42rem 1.05rem;
+  border-radius: 999px;
+  background: var(--panel);
+  color: var(--cream);
+  box-shadow: inset 0 0 0 1px rgb(253 232 211 / 0.22);
+  font-size: 0.88rem;
+  font-weight: 700;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.35s var(--ease);
+}
+
+.stage-busy[data-on="true"] {
+  opacity: 1;
+  /* Not for work that is over before anyone could have wondered. */
+  transition-delay: 0.3s;
 }
 
 .stage canvas {
@@ -336,13 +481,13 @@ body {
 
 @media (min-width: 640px) {
   .stage {
-    --stage-h: 58dvh;
+    --stage-h: 58svh;
   }
 }
 
 @media (min-width: 960px) {
   .stage {
-    --stage-h: min(72dvh, 650px);
+    --stage-h: min(72svh, 650px);
   }
 }
 
@@ -350,6 +495,7 @@ body {
 
 .line {
   position: absolute;
+  z-index: 2;
   top: 0;
   inset-inline: 0;
   padding: 1.1rem max(1.25rem, 50% - 11rem) 3.5rem;
@@ -368,14 +514,14 @@ body {
 
 .tag {
   position: absolute;
+  z-index: 3;
   top: 0;
   left: 0;
   padding: 0.32rem 0.9rem;
   border-radius: 999px;
-  background: rgb(38 44 39 / 0.9);
+  background: rgb(38 44 39 / 0.95);
   color: var(--cream);
   box-shadow: 0 0 0 1.5px rgb(243 195 178 / 0.5), 0 6px 18px rgb(38 44 39 / 0.5);
-  backdrop-filter: blur(8px);
   font-family: var(--font-body);
   font-weight: 700;
   white-space: nowrap;
@@ -385,16 +531,16 @@ body {
 
 .hint {
   position: absolute;
+  z-index: 2;
   bottom: 0.9rem;
   inset-inline: 0;
   width: fit-content;
   margin-inline: auto;
   padding: 0.4rem 1.05rem;
   border-radius: 999px;
-  background: rgb(38 44 39 / 0.8);
+  background: rgb(38 44 39 / 0.88);
   color: var(--cream);
   box-shadow: inset 0 0 0 1px rgb(253 232 211 / 0.22);
-  backdrop-filter: blur(8px);
   font-family: var(--font-body);
   font-size: 0.9rem;
   font-weight: 700;
@@ -427,8 +573,10 @@ body {
   color: var(--ink);
   /* A shallow gradient, not a loud one: enough to round the surface under
      the light, not enough to read as a painted button. */
-  background: linear-gradient(168deg, #f8d3c6 0%, var(--sakura) 58%, #eab9a8 100%);
+  --clay-shade: 184 100 80;
+  background: linear-gradient(152deg, #f9d6ca 0%, var(--sakura) 62%, #efb9a6 100%);
   box-shadow: var(--clay-lift);
+  -webkit-tap-highlight-color: transparent;
   cursor: pointer;
   transition:
     box-shadow 0.26s var(--ease),
@@ -454,20 +602,27 @@ body {
 }
 
 .btn-compact {
-  padding: 0 1rem;
+  padding: 0 1.05rem;
   font-size: 0.95rem;
+}
+
+.btn-small {
+  min-height: 2.75rem;
+  padding: 0 1.05rem;
+  font-size: 0.88rem;
 }
 
 /* The quiet sibling: same clay, no blossom in it. */
 .btn-soft {
   color: var(--ink);
-  background: linear-gradient(168deg, #ffffff 0%, #f6efe5 100%);
+  --clay-shade: 176 146 120;
+  background: linear-gradient(152deg, #fffdf9 0%, #f8eee2 100%);
   box-shadow: var(--clay-lift);
 }
 
 .btn-soft:hover:not(:disabled) {
   filter: none;
-  background: linear-gradient(168deg, #ffffff 0%, #fbf5ec 100%);
+  background: linear-gradient(152deg, #ffffff 0%, #fbf4ea 100%);
   box-shadow: var(--clay-lift-hover);
 }
 
@@ -497,52 +652,87 @@ body {
   text-decoration-color: var(--sage-deep);
 }
 
-:where(.btn, .link, .seg button, .field):focus-visible {
-  outline: 2px solid var(--sage-deep);
+:where(.btn, .link, .seg button, .field, .crop, .slider, .takeback summary, .how-x):focus-visible {
+  outline: 2.5px solid var(--sage-deep);
   outline-offset: 3px;
 }
 
 /* --- segmented controls -------------------------------------------------- */
 
 .seg {
+  --pad: 0.34rem;
+  position: relative;
   display: grid;
-  gap: 0.25rem;
-  padding: 0.34rem;
+  grid-template-columns: repeat(var(--n), minmax(0, 1fr));
+  padding: var(--pad);
   border-radius: var(--clay-radius-pill);
   background: var(--clay-sunken);
   box-shadow: var(--clay-well);
 }
 
+/* The chosen one is lifted clear of the well. Nothing else in the control is
+   raised, so there is never a question which is selected. */
+.seg-thumb {
+  --clay-shade: 184 100 80;
+  position: absolute;
+  inset-block: var(--pad);
+  left: var(--pad);
+  width: calc((100% - 2 * var(--pad)) / var(--n));
+  border-radius: 999px;
+  background: linear-gradient(152deg, #f9d6ca 0%, var(--sakura) 100%);
+  box-shadow:
+    inset 2px 2px 3px rgb(255 255 255 / 0.72),
+    inset -2px -3px 6px rgb(var(--clay-shade) / 0.2),
+    2px 4px 9px -3px rgb(101 113 102 / 0.4);
+  transform: translateX(calc(var(--at) * 100%));
+  transition: transform 0.42s var(--spring);
+}
+
 .seg button {
-  padding: 0.6rem 0.4rem;
+  position: relative;
+  display: flex;
+  min-height: 2.75rem;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  padding: 0.3rem 0.35rem;
   border: 0;
   border-radius: 999px;
   background: transparent;
   font-family: var(--font-body);
-  font-size: 0.95rem;
+  font-size: clamp(0.8rem, 3.5vw, 0.95rem);
   font-weight: 700;
   color: var(--ink-2);
   cursor: pointer;
-  transition:
-    color 0.2s var(--ease),
-    background 0.26s var(--ease),
-    box-shadow 0.26s var(--ease);
+  transition: color 0.2s var(--ease);
+  -webkit-tap-highlight-color: transparent;
 }
 
-.seg button:hover:not([aria-pressed="true"]) {
-  color: var(--ink);
-  background: rgb(255 255 255 / 0.55);
-}
-
-/* The chosen one is lifted clear of the well. Nothing else in the control
-   has a shadow, so there is never a question which is selected. */
+.seg button:hover,
 .seg button[aria-pressed="true"] {
   color: var(--ink);
-  background: linear-gradient(168deg, #f8d3c6 0%, var(--sakura) 100%);
+}
+
+/* A dab of the real thing beside its name. */
+.seg-dab {
+  flex: none;
+  width: 0.85rem;
+  height: 0.85rem;
+  border-radius: 50%;
   box-shadow:
-    inset 0 1.5px 0 rgb(255 255 255 / 0.8),
-    0 2px 3px -1px rgb(101 113 102 / 0.14),
-    0 8px 16px -8px rgb(101 113 102 / 0.4);
+    inset 1px 1px 1.5px rgb(255 255 255 / 0.6),
+    inset -1px -1.5px 2px rgb(57 65 58 / 0.22),
+    0 0 0 1px rgb(101 113 102 / 0.18);
+}
+
+.seg:has(.seg-dab) { border-radius: 1.6rem; }
+.seg:has(.seg-dab) .seg-thumb { border-radius: 1.3rem; }
+
+.seg:has(.seg-dab) button {
+  flex-direction: column;
+  gap: 0.2rem;
+  min-height: 3.3rem;
+  font-size: 0.8rem;
 }
 
 /* --- fields -------------------------------------------------------------- */
@@ -581,7 +771,7 @@ body {
   background: #fbf2e7;
   box-shadow:
     var(--clay-well),
-    0 0 0 3px rgb(243 195 178 / 0.55);
+    0 0 0 3px rgb(153 205 216 / 0.75);
 }
 
 .slider {
@@ -593,40 +783,57 @@ body {
 }
 
 .slider::-webkit-slider-runnable-track {
-  height: 0.4rem;
+  height: 0.8rem;
   border-radius: 999px;
-  background: linear-gradient(90deg, var(--sakura), var(--cream));
-  box-shadow: inset 0 0 0 1px rgb(101 113 102 / 0.2);
+  background: var(--clay-sunken);
+  box-shadow: var(--clay-well);
 }
 
 .slider::-moz-range-track {
-  height: 0.4rem;
+  height: 0.8rem;
   border-radius: 999px;
-  background: linear-gradient(90deg, var(--sakura), var(--cream));
+  background: var(--clay-sunken);
+  box-shadow: var(--clay-well);
 }
 
 .slider::-webkit-slider-thumb {
+  --clay-shade: 184 100 80;
   appearance: none;
-  width: 1.5rem;
-  height: 1.5rem;
-  margin-top: -0.55rem;
+  width: 1.75rem;
+  height: 1.75rem;
+  margin-top: -0.48rem;
   border-radius: 50%;
-  background: #fff;
-  box-shadow: 0 2px 8px rgb(57 65 58 / 0.35), 0 0 0 1.5px var(--sage-deep);
-  transition: transform 0.14s var(--ease);
+  background: linear-gradient(152deg, #f9d6ca, var(--sakura));
+  box-shadow: var(--clay-lift);
+  transition: transform 0.2s var(--spring);
 }
 
 .slider::-moz-range-thumb {
-  width: 1.5rem;
-  height: 1.5rem;
+  width: 1.75rem;
+  height: 1.75rem;
   border: 0;
   border-radius: 50%;
-  background: #fff;
-  box-shadow: 0 2px 8px rgb(57 65 58 / 0.35), 0 0 0 1.5px var(--sage-deep);
+  background: linear-gradient(152deg, #f9d6ca, var(--sakura));
+  box-shadow: var(--clay-lift);
 }
 
 .slider:active::-webkit-slider-thumb {
-  transform: scale(1.14);
+  transform: scale(1.12);
+}
+
+.notice {
+  width: 100%;
+  padding: 0.7rem 0.95rem;
+  border-radius: var(--clay-radius-sm);
+  background: var(--clay-sunken);
+  box-shadow: var(--clay-well);
+  font-size: 0.88rem;
+  line-height: 1.5;
+  color: var(--ink);
+}
+
+.notice-bad {
+  color: #8c3f32;
 }
 
 /* --- the cropper --------------------------------------------------------- */
@@ -639,19 +846,19 @@ body {
   place-items: center;
   padding: 1rem;
   overflow-y: auto;
-  background: rgb(101 113 102 / 0.4);
-  backdrop-filter: blur(16px);
+  overscroll-behavior: contain;
+  /* A plain veil. Frosting a page that is still moving underneath means
+     blurring all of it again on every frame of the drag in front of it. */
+  background: rgb(122 136 124 / 0.78);
   animation: fade-in 0.26s var(--ease) both;
 }
 
 .card {
   width: min(100%, 27rem);
   padding: 1.6rem 1.4rem 1.4rem;
-  border-radius: 1.75rem;
-  background: linear-gradient(170deg, rgb(253 232 211 / 0.97), rgb(218 235 227 / 0.97));
-  box-shadow:
-    inset 0 0 0 1px rgb(101 113 102 / 0.18),
-    0 40px 80px -36px rgb(57 65 58 / 0.6);
+  border-radius: var(--clay-radius);
+  background: linear-gradient(165deg, var(--clay-surface), #f3eadb);
+  box-shadow: var(--clay-lift-hover);
   text-align: center;
   animation: rise-in 0.36s var(--ease) both;
 }
@@ -659,14 +866,18 @@ body {
 .crop {
   position: relative;
   overflow: hidden;
-  height: min(46dvh, 26rem);
+  /* Whichever runs out first, the height or the card's own width: a wide
+     framing used to be taller than the card could hold and lost its sides. */
+  width: min(100%, calc(min(46svh, 26rem) * var(--aspect)));
+  aspect-ratio: var(--aspect);
   margin: 1.1rem auto 0;
-  border-radius: 1.25rem;
+  border-radius: 1.35rem;
   background: var(--sage);
-  box-shadow: inset 0 0 0 1px rgb(101 113 102 / 0.25);
+  box-shadow:
+    0 0 0 4px #fff6ec,
+    2px 3px 0 5px rgb(214 164 134 / 0.42);
   cursor: grab;
   touch-action: none;
-  transition: aspect-ratio 0.3s var(--ease);
 }
 
 .crop:active {
@@ -707,427 +918,6 @@ body {
   }
 }
 
-/* ───────────────────────────────────────────────────────────────────────
-   The envelope.
-
-   Folded paper, in CSS 3D. One light, from above and slightly left, as
-   everywhere else on this page: every highlight here runs along a top edge
-   and every contact shadow falls below and right of what casts it.
-   ─────────────────────────────────────────────────────────────────────── */
-
-:root {
-  /*
-    Paper grain. Real cotton stock is not smooth and not noisy either — it
-    has fibre, which is noise with a direction to it. Turbulence at a high
-    frequency, squashed on one axis, is the cheapest honest version of that,
-    and it costs one tiny data URI rather than a texture download.
-  */
-  --paper-fibre: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='180' height='180'><filter id='f'><feTurbulence type='fractalNoise' baseFrequency='0.9 0.42' numOctaves='4' stitchTiles='stitch'/><feColorMatrix type='saturate' values='0'/></filter><rect width='180' height='180' filter='url(%23f)' opacity='0.42'/></svg>");
-  --env-w: clamp(19rem, 46vw, 32rem);
-}
-
-.env {
-  position: relative;
-  width: var(--env-w);
-  /* A C6 envelope is a little wider than the root of two. */
-  aspect-ratio: 1.46 / 1;
-  perspective: 1500px;
-  perspective-origin: 50% 36%;
-}
-
-.env-3d {
-  position: absolute;
-  inset: 0;
-  transform-style: preserve-3d;
-}
-
-.env-panel,
-.env-face,
-.env-flap,
-.env-letter {
-  position: absolute;
-}
-
-/* The sheet behind everything. */
-.env-back {
-  inset: 0;
-  border-radius: 7px;
-  background:
-    var(--paper-fibre),
-    linear-gradient(168deg, color-mix(in srgb, var(--paper) 100%, #fff 8%), var(--paper) 58%,
-      color-mix(in srgb, var(--paper) 86%, #8a7a6d 14%));
-  background-blend-mode: overlay, normal;
-  box-shadow:
-    inset 0 1px 0 rgb(255 255 255 / 0.6),
-    inset 0 -1px 0 rgb(120 100 86 / 0.14);
-  transform: translateZ(0);
-}
-
-/* The face: one sheet, with the three folded-in flaps showing as creases
-   across it. This is the back of the envelope — the side a wax seal goes
-   on, and the side you are handed. */
-.env-pocket {
-  inset: 0;
-  border-radius: 7px;
-  overflow: hidden;
-  background:
-    var(--paper-fibre),
-    linear-gradient(172deg, color-mix(in srgb, var(--paper) 94%, #fff 7%), var(--paper) 46%,
-      color-mix(in srgb, var(--paper) 90%, #8a7a6d 10%));
-  background-blend-mode: overlay, normal;
-  transform: translateZ(8px);
-  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.55);
-}
-
-/* The seams where the three folded flaps overlap. Barely visible, and the
-   whole reason the pocket reads as folded rather than printed. */
-.env-seam { position: absolute; }
-
-/*
-  The two side flaps, folded in. Each is a triangle running from a top
-  corner down to the middle of the bottom edge, and what you actually see of
-  it is its one straight folded edge — lit along the top of the fold, with
-  the paper a shade darker underneath because it is two sheets thick there.
-*/
-.env-seam-left,
-.env-seam-right {
-  inset: 0;
-  clip-path: polygon(0 0, 52% 100%, 0 100%);
-  background: linear-gradient(104deg,
-    color-mix(in srgb, var(--paper) 88%, #8a7a6d 12%) 0%,
-    color-mix(in srgb, var(--paper) 97%, #fff 3%) 68%);
-  box-shadow: inset -1px 0 0 rgb(255 255 255 / 0.45);
-}
-.env-seam-right { transform: scaleX(-1); }
-
-/* The bottom flap, folded up over both of them — so it is the only one with
-   a shadow of its own, because it is the one on top. */
-.env-seam-bottom {
-  inset: 0;
-  clip-path: polygon(0 100%, 50% 47%, 100% 100%);
-  background: linear-gradient(0deg,
-    color-mix(in srgb, var(--paper) 92%, #8a7a6d 8%) 0%,
-    color-mix(in srgb, var(--paper) 99%, #fff 6%) 100%);
-  box-shadow: inset 0 2px 0 rgb(255 255 255 / 0.5);
-  filter: drop-shadow(0 -2px 5px rgb(120 100 86 / 0.12));
-}
-
-/* The flap, hinged on the top crease. --flap is driven by the timeline:
-   0deg closed, about -168deg folded back and standing up behind. */
-.env-flap {
-  top: 0;
-  left: 0;
-  right: 0;
-  height: 53%;
-  transform-origin: 50% 0;
-  transform: translateZ(14px) rotateX(var(--flap, 0deg));
-  transform-style: preserve-3d;
-  backface-visibility: visible;
-}
-
-.env-flap-face {
-  position: absolute;
-  inset: 0;
-  clip-path: polygon(0 0, 100% 0, 50% 100%);
-  border-radius: 7px 7px 0 0;
-  background:
-    var(--paper-fibre),
-    linear-gradient(176deg, color-mix(in srgb, var(--paper) 94%, #fff 10%) 0%, var(--paper) 52%,
-      color-mix(in srgb, var(--paper) 82%, #8a7a6d 18%) 100%);
-  background-blend-mode: overlay, normal;
-  /* The fold catches the light along the crease and throws a soft shadow
-     down onto the pocket below it. */
-  box-shadow:
-    inset 0 2px 0 rgb(255 255 255 / 0.55),
-    0 5px 14px rgb(120 100 86 / 0.2);
-}
-
-/* The lip: the thin band of the flap's underside visible along the crease,
-   which is what stops the fold looking like a seam in a flat image. */
-.env-flap-lip {
-  position: absolute;
-  inset: 0 0 auto 0;
-  height: 3px;
-  background: linear-gradient(to bottom, rgb(255 255 255 / 0.65), transparent);
-  border-radius: 7px 7px 0 0;
-}
-
-/* What is written on it. */
-.env-face {
-  left: 10%;
-  right: 10%;
-  top: 60%;
-  transform: translateZ(9px);
-  text-align: center;
-  color: #6b5a4e;
-}
-.env-to {
-  font-family: var(--font-display, serif);
-  font-size: clamp(1.15rem, 3.4vw, 1.9rem);
-  line-height: 1.15;
-  color: #5d4b41;
-}
-.env-note {
-  margin-top: 0.5em;
-  font-size: clamp(0.72rem, 1.7vw, 0.92rem);
-  line-height: 1.5;
-  opacity: 0.78;
-}
-.env-from {
-  margin-top: 0.7em;
-  font-size: clamp(0.66rem, 1.5vw, 0.8rem);
-  font-style: italic;
-  opacity: 0.6;
-}
-
-.env-stamp {
-  position: absolute;
-  top: 6.5%;
-  right: 6.5%;
-  width: 15%;
-  transform: translateZ(10px) rotate(2.4deg);
-  filter: drop-shadow(1px 2px 2px rgb(120 100 86 / 0.3));
-}
-
-.env-seal {
-  position: absolute;
-  left: 50%;
-  top: 44%;
-  width: 12.5%;
-  aspect-ratio: 1;
-  margin-left: -6.25%;
-  transform: translateZ(18px);
-  filter: drop-shadow(0 3px 5px rgb(90 70 60 / 0.32));
-}
-.wax { width: 100%; height: 100%; display: block; }
-.wax-shard { transform-origin: 0 0; }
-
-.env-brand {
-  position: absolute;
-  left: 7%;
-  bottom: 5%;
-  transform: translateZ(9px);
-  font-family: var(--font-wordmark, system-ui);
-  font-weight: 800;
-  font-size: clamp(0.5rem, 1.2vw, 0.64rem);
-  letter-spacing: 0.22em;
-  color: #6b5a4e;
-  opacity: 0.4;
-}
-
-/* The letter inside, before it is drawn out. */
-.env-letter {
-  left: 4%;
-  right: 4%;
-  top: 7%;
-  height: 86%;
-  /*
-    No transform here on purpose. The timeline owns this element's
-    transform outright, because GSAP writes a whole translate3d and would
-    otherwise silently drop whatever was already in it — which is exactly
-    what happened the first time, and why the letter never came out.
-  */
-  border-radius: 4px;
-}
-.env-letter-face {
-  position: absolute;
-  inset: 0;
-  border-radius: 4px;
-  background:
-    var(--paper-fibre),
-    linear-gradient(180deg, #fffdf8, #f6eee1);
-  background-blend-mode: overlay, normal;
-  box-shadow: 0 2px 10px rgb(120 100 86 / 0.18);
-}
-
-/* The whole thing stands on something. */
-.env-shadow {
-  position: absolute;
-  left: 7%;
-  right: 7%;
-  bottom: -7%;
-  height: 11%;
-  border-radius: 50%;
-  background: radial-gradient(ellipse at 50% 50%, rgb(101 113 102 / 0.28), transparent 68%);
-  filter: blur(9px);
-}
-
-.env-hit {
-  position: absolute;
-  inset: -2%;
-  border-radius: 14px;
-  cursor: pointer;
-  background: none;
-  border: 0;
-}
-.env-hit:focus-visible {
-  outline: 2px solid var(--sky);
-  outline-offset: 6px;
-}
-
-/* ─── The letter, open ─────────────────────────────────────────────── */
-
-.letter {
-  width: min(32rem, 92vw);
-  perspective: 1400px;
-}
-.letter-sheet {
-  position: relative;
-  padding: clamp(1.6rem, 4vw, 2.6rem);
-  border-radius: 6px;
-  text-align: left;
-  color: #5d4b41;
-  background:
-    var(--paper-fibre),
-    linear-gradient(176deg, #fffdf8 0%, #faf3e8 48%, #f4ebdc 100%);
-  background-blend-mode: overlay, normal;
-  box-shadow:
-    0 1px 0 rgb(255 255 255 / 0.8) inset,
-    0 18px 40px -16px rgb(101 113 102 / 0.4),
-    0 2px 10px rgb(101 113 102 / 0.14);
-}
-
-/* Where it was folded in three. It never quite flattens out again. */
-.letter-crease {
-  position: absolute;
-  left: 0;
-  right: 0;
-  height: 14px;
-  pointer-events: none;
-  background: linear-gradient(to bottom, transparent, rgb(120 100 86 / 0.09) 48%,
-    rgb(255 255 255 / 0.55) 52%, transparent);
-}
-.letter-crease-top { top: 33%; }
-.letter-crease-bottom { top: 66%; }
-
-.letter-salut {
-  font-family: var(--font-display, serif);
-  font-size: clamp(1.1rem, 3vw, 1.5rem);
-}
-.letter-body {
-  margin-top: 0.9em;
-  display: grid;
-  gap: 0.85em;
-  font-size: clamp(0.9rem, 2.1vw, 1.02rem);
-  line-height: 1.72;
-  white-space: pre-line;
-}
-.letter-sign {
-  margin-top: 1.4em;
-  font-family: var(--font-display, serif);
-  font-style: italic;
-  font-size: clamp(1rem, 2.6vw, 1.22rem);
-  color: #8a6a5e;
-}
-.letter-mark {
-  margin-top: 1.5em;
-  font-family: var(--font-wordmark, system-ui);
-  font-weight: 800;
-  font-size: 0.6rem;
-  letter-spacing: 0.24em;
-  opacity: 0.32;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .env-flap { transform: translateZ(14px) rotateX(-164deg); }
-}
-
-/* ─── The gift, being opened ───────────────────────────────────────── */
-
-.gift {
-  display: grid;
-  grid-template: 1fr / 1fr;
-  place-items: center;
-  min-height: 100svh;
-  padding: clamp(1.5rem, 5vw, 3rem) 1.25rem;
-  position: relative;
-  z-index: 2;
-}
-.gift-stage {
-  /* All three stages share one cell and the timeline moves between them,
-     so the page never jumps as the sequence advances. */
-  grid-area: 1 / 1;
-  display: grid;
-  justify-items: center;
-  align-content: center;
-  gap: clamp(1.25rem, 3.5vw, 2rem);
-  width: 100%;
-  max-width: 62rem;
-}
-.gift-waiting,
-.gift-intro {
-  font-family: var(--font-display, serif);
-  font-size: clamp(1rem, 2.6vw, 1.3rem);
-  font-style: italic;
-  color: var(--ink-2);
-  text-align: center;
-}
-.gift-open { min-width: 14rem; }
-
-.gift-reveal {
-  grid-template-columns: 1fr;
-  align-items: start;
-  /*
-    Stretch, at every width, and this is load-bearing.
-
-    The picture's own width is `min(100%, stage-height x aspect)`. Against a
-    column that shrinks to fit its contents that is circular — the child
-    asks the parent how wide it is, the parent asks the child — and the
-    browser settles it at zero. The portrait was not failing to render on a
-    phone: it was being laid out at nought by nought, so the recipient
-    reached the end of the sequence and found an empty space where their
-    picture should have been. Only the wide layout below said `stretch`,
-    which is exactly why it only ever went wrong on small screens.
-  */
-  justify-items: stretch;
-  gap: clamp(1.25rem, 4vw, 2rem);
-}
-@media (min-width: 62rem) {
-  .gift-reveal {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 22rem);
-    gap: clamp(1.5rem, 4vw, 3rem);
-    justify-items: stretch;
-  }
-}
-.gift-words {
-  display: grid;
-  gap: 0.9rem;
-  justify-items: start;
-  align-content: start;
-  padding: clamp(1.25rem, 3vw, 1.75rem);
-  border-radius: var(--clay-radius);
-  background: var(--clay-surface);
-  box-shadow: var(--clay-lift);
-  color: var(--ink);
-}
-.gift-salut {
-  font-family: var(--font-display, serif);
-  font-size: clamp(1.1rem, 3vw, 1.45rem);
-}
-.gift-letter-text {
-  display: grid;
-  gap: 0.8em;
-  font-size: 0.97rem;
-  line-height: 1.72;
-  color: var(--ink-2);
-  white-space: pre-line;
-}
-.gift-sign {
-  font-family: var(--font-display, serif);
-  font-style: italic;
-  font-size: 1.1rem;
-  color: #8a6a5e;
-}
-.gift-tagline {
-  font-family: var(--font-wordmark, system-ui);
-  font-weight: 800;
-  font-size: 0.64rem;
-  letter-spacing: 0.2em;
-  text-transform: uppercase;
-  opacity: 0.45;
-  margin-top: 0.3rem;
-}
-
 /* ─── Wrapping one ─────────────────────────────────────────────────── */
 
 .wrap-grid {
@@ -1154,25 +944,60 @@ body {
   }
 }
 .wrap-count {
-  font-size: 0.72rem;
+  font-size: 0.8rem;
   color: var(--ink-2);
-  opacity: 0.7;
   text-align: right;
 }
-.wrap-count[data-full="true"] { color: #b4645f; opacity: 1; }
-.wrap-link {
+.wrap-count[data-full="true"] { color: #8c3f32; }
+/* A link, as a thing you hand over. */
+.share {
+  display: grid;
   width: 100%;
-  font-size: 0.78rem;
-  font-family: ui-monospace, monospace;
-  word-break: break-all;
-  padding: 0.7rem 0.85rem;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 0.2rem 0.9rem;
+  align-items: center;
+  padding: 0.95rem 1rem 1rem;
   border-radius: var(--clay-radius-sm);
-  background: var(--clay-sunken);
-  box-shadow: var(--clay-well);
-  color: var(--ink-2);
+  background: linear-gradient(152deg, #e6f2ec, var(--mint));
+  --clay-shade: 120 158 142;
+  box-shadow: var(--clay-lift);
 }
+.share-mark {
+  display: grid;
+  width: 2.6rem;
+  height: 2.6rem;
+  place-items: center;
+  border-radius: 50%;
+  color: var(--sage-deep);
+  background: linear-gradient(152deg, #b9dfe7, var(--sky));
+  --clay-shade: 78 138 152;
+  box-shadow: var(--clay-lift);
+}
+.share-title { font-weight: 800; line-height: 1.3; }
+.share-note { font-size: 0.84rem; line-height: 1.5; color: var(--ink-2); }
+.share-acts {
+  display: flex;
+  flex-wrap: wrap;
+  grid-column: 1 / -1;
+  align-items: center;
+  gap: 0.6rem 0.9rem;
+  margin-top: 0.7rem;
+}
+.share-acts .btn { flex: 1; }
+
+.takeback { width: 100%; }
+.takeback summary {
+  width: fit-content;
+  padding: 0.6rem 0;
+  font-size: 0.88rem;
+  font-weight: 700;
+  color: var(--ink-2);
+  cursor: pointer;
+}
+.takeback[open] { display: grid; gap: 0.6rem; }
+
 .wrap-note {
-  font-size: 0.8rem;
+  font-size: 0.86rem;
   line-height: 1.6;
   color: var(--ink-2);
 }
@@ -1184,142 +1009,22 @@ body {
   max-width: 72rem;
 }
 
-/* ─── Envelope, second pass: lining, occlusion, weight ──────────────────
-   The first pass had the folds right and the light wrong. Paper this close
-   needs three things a flat fill cannot give: a dark interior that appears
-   as the flap lifts, contact shadow that moves with the fold, and an edge
-   that is not perfectly straight. */
-
-/* Inside the envelope. It sits behind the pocket and in front of the back,
-   so it is only ever seen through the mouth the open flap leaves. */
-.env-mouth {
-  position: absolute;
-  inset: 0 0 auto 0;
-  height: 58%;
-  transform: translateZ(2px);
-  overflow: hidden;
-  border-radius: 7px 7px 0 0;
-  background: linear-gradient(to bottom,
-    color-mix(in srgb, var(--paper) 58%, #4a3f38 42%) 0%,
-    color-mix(in srgb, var(--paper) 74%, #6b5a4e 26%) 34%,
-    color-mix(in srgb, var(--paper) 88%, #8a7a6d 12%) 100%);
-}
-/* A fine lining pattern, the way a good envelope is papered inside. */
-.env-lining {
-  position: absolute;
-  inset: 0;
-  opacity: 0.3;
-  background-image:
-    repeating-linear-gradient(58deg, transparent 0 6px, rgb(255 255 255 / 0.5) 6px 7px),
-    repeating-linear-gradient(-58deg, transparent 0 6px, rgb(255 255 255 / 0.32) 6px 7px);
-}
-
-/* The flap's underside. Rotated onto the same plane, facing the other way,
-   so turning the flap over shows the back of it rather than the front
-   mirrored — which is what a single-faced flap gives you, and it reads
-   instantly as a sticker flipping rather than paper folding. */
-.env-flap-back {
-  position: absolute;
-  inset: 0;
-  clip-path: polygon(0 0, 100% 0, 50% 100%);
-  border-radius: 7px 7px 0 0;
-  transform: rotateY(180deg) translateZ(1px);
-  backface-visibility: hidden;
-  background: linear-gradient(4deg,
-    color-mix(in srgb, var(--paper) 86%, #8a7a6d 14%) 0%,
-    color-mix(in srgb, var(--paper) 96%, #fff 4%) 70%);
-  box-shadow: inset 0 -2px 0 rgb(255 255 255 / 0.35);
-}
-.env-flap-face { backface-visibility: hidden; }
-
-/* Contact shadow under the flap, thrown onto the face below it. It lives on
-   the body rather than on the flap, so as the flap lifts the shadow stays
-   where the paper is and simply weakens — which is what a shadow does. */
-.env-pocket::after {
-  content: "";
-  position: absolute;
-  inset: 0 0 auto 0;
-  height: 58%;
-  clip-path: polygon(0 0, 100% 0, 50% 100%);
-  background: linear-gradient(176deg, rgb(90 72 62 / 0.26), transparent 72%);
-  opacity: calc(1 + var(--flap, 0deg) / 150deg);
-  transition: opacity 0.1s linear;
-}
-
-/* The edge of cut paper is not a drawn line. A hairline of lighter stock
-   along the top and left, where the light is, and a darker one opposite. */
-.env-back {
-  box-shadow:
-    inset 1px 1px 0 rgb(255 255 255 / 0.65),
-    inset -1px -1px 0 rgb(120 100 86 / 0.2),
-    inset 0 0 22px rgb(120 100 86 / 0.07);
-}
-
-/* It is lying on something, and it is not perfectly still. */
-.env-3d {
-  animation: env-rest 9s ease-in-out infinite;
-}
-@keyframes env-rest {
-  0%, 100% { transform: rotateX(0.7deg) rotateY(-0.5deg) translateY(0); }
-  50% { transform: rotateX(-0.4deg) rotateY(0.6deg) translateY(-5px); }
-}
-.env-shadow {
-  animation: env-rest-shadow 9s ease-in-out infinite;
-}
-@keyframes env-rest-shadow {
-  0%, 100% { opacity: 1; transform: scaleX(1); }
-  50% { opacity: 0.78; transform: scaleX(0.96); }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .env-3d,
-  .env-shadow { animation: none; }
-}
-
-/* ─── A breeze through the branches ─────────────────────────────────────
-   Two periods that do not divide into each other, so the air never settles
-   into a visible loop; and the near blossoms run slower than the limb that
-   carries them, which is the secondary motion that keeps a sway from
-   reading as the whole picture rocking. */
-.branch-breeze {
-  transform-origin: 8% 6%;
-  animation: branch-sway 13s ease-in-out infinite;
-}
-.corner-top-right.branch-breeze { transform-origin: 92% 6%; }
-.corner-bottom-right.branch-breeze { transform-origin: 92% 94%; }
-
-@keyframes branch-sway {
-  0%, 100% { rotate: 0deg; }
-  28% { rotate: 0.75deg; }
-  53% { rotate: -0.4deg; }
-  76% { rotate: 0.5deg; }
-}
-
-.branch-near {
-  transform-origin: 50% 40%;
-  animation: blossom-lag 17s ease-in-out infinite;
-}
-@keyframes blossom-lag {
-  0%, 100% { translate: 0 0; }
-  33% { translate: 1.4px -0.9px; }
-  67% { translate: -1px 0.7px; }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .branch-breeze,
-  .branch-near { animation: none; }
-}
-
 /* ─── The one instruction ───────────────────────────────────────────────
    It is the only thing asked of the recipient, so it is allowed to be the
    only button on the page and to look like it means it. Letter-spacing
    stays near normal: an invitation written in tracked-out capitals reads
    as signage, not as a hand held out. */
+.gift-back {
+  position: absolute;
+  z-index: 5;
+  top: 1rem;
+  left: 1rem;
+}
+
 .gift-open {
   min-width: 16.5rem;
-  padding-block: 0.92rem;
-  font-size: 1.02rem;
-  letter-spacing: 0.005em;
+  min-height: 3.5rem;
+  font-size: 1.05rem;
 }
 @media (max-width: 30rem) {
   .gift-open {
@@ -1327,16 +1032,6 @@ body {
     width: min(100%, 20rem);
     font-size: 0.98rem;
   }
-}
-
-/* On a phone the corner offsets, written for a desktop frame, carried the
-   branches almost entirely off the screen — the atmosphere was there and
-   invisible. Pulled back in, and smaller, so a corner still has something
-   growing into it. */
-@media (max-width: 640px) {
-  .corner-branch { width: clamp(11rem, 52vw, 15rem); }
-  .corner-top-left { top: -4.6rem; left: -3.6rem; }
-  .corner-top-right { top: -4.4rem; right: -3.8rem; }
 }
 
 /* ─── Hosting a gift ────────────────────────────────────────────────────
@@ -1366,7 +1061,7 @@ body {
   margin-top: 0.22rem;
   width: 1.05rem;
   height: 1.05rem;
-  accent-color: var(--accent);
+  accent-color: var(--rose-deep);
 }
 
 /* ─── A link that no longer opens ───────────────────────────────────── */
@@ -1410,7 +1105,8 @@ body {
 
 .film-bar {
   width: 100%;
-  height: 0.55rem;
+  height: 0.9rem;
+  padding: 0.16rem;
   border-radius: 999px;
   background: var(--clay-sunken);
   box-shadow: var(--clay-well);
@@ -1422,7 +1118,7 @@ body {
   height: 100%;
   transform-origin: left center;
   border-radius: 999px;
-  background: linear-gradient(90deg, var(--sky), var(--accent, #f3c3b2));
+  background: linear-gradient(90deg, var(--sky), var(--sakura));
   transition: transform 180ms linear;
 }
 
@@ -1450,8 +1146,7 @@ body {
   color: var(--ink);
 }
 .how::backdrop {
-  background: color-mix(in srgb, var(--sage-deep) 42%, transparent);
-  backdrop-filter: blur(3px);
+  background: color-mix(in srgb, var(--sage-deep) 62%, transparent);
 }
 
 .how-sheet {
@@ -1480,9 +1175,9 @@ body {
   flex: none;
   display: grid;
   place-items: center;
-  width: 2.1rem;
-  height: 2.1rem;
-  font-size: 1.4rem;
+  width: 2.75rem;
+  height: 2.75rem;
+  font-size: 1.5rem;
   line-height: 1;
   border-radius: 999px;
   color: var(--ink-2);
