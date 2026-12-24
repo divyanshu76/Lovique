@@ -429,8 +429,9 @@ still lifted out of it.
   sends, plus ten per apparent caller. The second is advisory: a caller is
   identified from `cf-connecting-ip`, or failing that the last hop of
   `X-Forwarded-For`, and neither is trustworthy unless a proxy in front of
-  this rewrites them. Deployed bare, treat the per-gift ceiling as the only
-  real one. It can also be used to lock a gift for an hour by guessing at it;
+  this rewrites them — set `TRUST_PROXY=cloudflare`, or `TRUST_PROXY=<n>` for
+  the nth `X-Forwarded-For` entry from the right, to say which one to believe.
+  Deployed bare, treat the per-gift ceiling as the only real one. It can also be used to lock a gift for an hour by guessing at it;
   the sender can withdraw and reissue.
 - **Rate limiting counts in one process's memory.** On a single instance it stops the
   obvious abuse, including walking a short passcode. Across several instances each gets

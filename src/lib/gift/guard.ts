@@ -26,33 +26,52 @@ export function allow(key: string, limit: number, windowMs: number): boolean {
   return true;
 }
 
+/**
+ * Give a charge back.
+ *
+ * Counters that protect something shared get consumed by every attempt,
+ * including the successful one. For a passcode that is the wrong shape:
+ * the recipient who fumbles twice and then types it correctly should not
+ * have spent three of the gift's thirty tries for the hour.
+ */
+export function refund(key: string) {
+  const hit = buckets.get(key);
+  if (hit && hit.n > 0) hit.n -= 1;
+}
+
 function sweep(now: number) {
   if (buckets.size < 500) return;
   for (const [k, v] of buckets) if (v.until < now) buckets.delete(k);
 }
 
-/** Best guess at who is asking, for limiting only. Never stored. */
 /**
- * Who is asking, as well as that can be known from here.
+ * Who is asking, as far as that can be known from here.
  *
- * This read the first entry of X-Forwarded-For, which was wrong in a way
- * that mattered: that entry is whatever the client wrote. Anyone could send
- * a different one on every request and get a fresh allowance each time, so
- * the passcode limiter counted to ten over and over and never stopped
- * anybody. Only the last hop is written by infrastructure rather than by
- * the sender, so that is the one to read; Cloudflare's own header is
- * better still, because Cloudflare replaces it rather than appending.
+ * Every candidate is a header, and a header is written by whoever is
+ * talking to this process. Behind a proxy that overwrites it, it means
+ * something; reachable directly, it means nothing at all, because the
+ * sender chooses it. So which header to believe is a deployment fact, not
+ * something this code can work out, and it is read from the environment:
  *
- * Even then this is only meaningful behind a proxy that overwrites the
- * header. Directly exposed, every one of these is forgeable, which is why
- * the passcode limiter no longer depends on this value alone.
+ *   TRUST_PROXY=cloudflare  cf-connecting-ip, which Cloudflare replaces
+ *   TRUST_PROXY=<n>         the nth X-Forwarded-For entry from the right
+ *   unset                   the last hop, and treat the answer as a guess
+ *
+ * Unset is the honest default rather than a safe one. The limits that
+ * actually hold are the ones that never look at this value: the per-gift
+ * passcode ceiling and the global cap on new gifts.
+ *
+ * Never stored, and never written next to anything identifying.
  */
 export function caller(req: Request): string {
-  const cf = req.headers.get("cf-connecting-ip");
-  if (cf) return cf.trim();
+  const trust = process.env.TRUST_PROXY?.trim().toLowerCase();
+  if (trust === "cloudflare") {
+    return req.headers.get("cf-connecting-ip")?.trim() || "local";
+  }
   const hops = req.headers.get("x-forwarded-for")?.split(",") ?? [];
-  const last = hops[hops.length - 1]?.trim();
-  return last || "local";
+  const depth = Number(trust);
+  const i = Number.isInteger(depth) && depth > 0 ? hops.length - depth : hops.length - 1;
+  return hops[i]?.trim() || "local";
 }
 
 /**
