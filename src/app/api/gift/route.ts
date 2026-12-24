@@ -17,7 +17,8 @@ import { sanitiseGift } from "@/lib/gift/types";
 import {
   allow,
   boundedForm,
-  caller,
+  forAll,
+  forOne,
   newGiftCeiling,
   refund,
   sniffImage,
@@ -35,7 +36,7 @@ const MAX_BODY_BYTES = MAX_PHOTO_BYTES + 256 * 1024;
 /** Longer than any gift anyone writes, shorter than anything worth parsing. */
 const MAX_JSON_CHARS = 8_000;
 
-const EVERYONE = "new:all";
+const EVERYONE = forAll("new");
 
 export async function POST(req: Request) {
   if (!storageReady()) {
@@ -44,7 +45,7 @@ export async function POST(req: Request) {
       { status: 501 },
     );
   }
-  if (!allow(`new:${caller(req)}`, 10, 60 * 60 * 1000)) {
+  if (!allow(forOne("new", req), 10, 60 * 60 * 1000)) {
     return NextResponse.json({ error: "Too many gifts just now." }, { status: 429 });
   }
 

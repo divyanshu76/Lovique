@@ -1,14 +1,17 @@
 /** Trying the passcode. Slow on purpose, and counted. */
 import { NextResponse } from "next/server";
-import { readGift } from "@/lib/gift/store";
+import { readGift, safeToken } from "@/lib/gift/store";
 import { giftState, passcodeMatches } from "@/lib/gift/record";
-import { allow, boundedForm, caller, refund } from "@/lib/gift/guard";
+import { allow, boundedForm, forAll, forOne, refund } from "@/lib/gift/guard";
 import { grantPass } from "@/lib/gift/unlock";
 
 export const runtime = "nodejs";
 
 export async function POST(req: Request, ctx: { params: Promise<{ token: string }> }) {
   const { token } = await ctx.params;
+  // Before it is made part of a counter's name, which should not be a stranger's
+  // to write at any length they like.
+  if (!safeToken(token)) return NextResponse.json({ error: "No." }, { status: 404 });
   /*
     Two counters, charged in the right order and only for real tries.
 
@@ -27,7 +30,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ token: string 
     an hour's wait is a smaller harm than a code that can be walked; the
     sender can withdraw and reissue at any time.
   */
-  if (!allow(`pass:${caller(req)}:${token}`, 10, 60 * 60 * 1000)) {
+  if (!allow(forOne(`pass:${token}`, req), 10, 60 * 60 * 1000)) {
     return NextResponse.json({ error: "Too many tries. Try later." }, { status: 429 });
   }
 
@@ -41,7 +44,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ token: string 
     return NextResponse.json({ error: "No passcode." }, { status: 400 });
   }
 
-  const ceiling = `pass:gift:${token}`;
+  const ceiling = forAll(`pass:${token}`);
   if (!allow(ceiling, 30, 60 * 60 * 1000)) {
     return NextResponse.json({ error: "Too many tries. Try later." }, { status: 429 });
   }

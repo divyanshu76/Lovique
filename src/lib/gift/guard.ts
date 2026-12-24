@@ -11,6 +11,8 @@
  * The passcode allowance is the one that matters: a four-digit code falls
  * in an afternoon without it.
  */
+import { isIP } from "node:net";
+
 const buckets = new Map<string, { n: number; until: number }>();
 
 export function allow(key: string, limit: number, windowMs: number): boolean {
@@ -39,8 +41,15 @@ export function refund(key: string) {
   if (hit && hit.n > 0) hit.n -= 1;
 }
 
-/** Counters that nothing a client sends can choose the name of. */
-const SHARED = ["new:all", "pass:gift:"];
+/**
+ * The two kinds of counter, named so that neither can be mistaken for the other.
+ *
+ * They used to share a namespace, and a caller is whatever a header says it
+ * is: one calling itself `all` or `gift` was counted on the shared counter,
+ * and could use it up for everybody with requests that did nothing.
+ */
+export const forAll = (what: string) => `all|${what}`;
+export const forOne = (what: string, req: Request) => `one|${what}|${caller(req)}`;
 const MOST_BUCKETS = 20_000;
 
 let sinceSweep = 0;
@@ -57,7 +66,7 @@ function sweep(now: number) {
   if (buckets.size <= MOST_BUCKETS) return;
   for (const k of buckets.keys()) {
     if (buckets.size <= MOST_BUCKETS * 0.9) break;
-    if (!SHARED.some((s) => k.startsWith(s))) buckets.delete(k);
+    if (!k.startsWith("all|")) buckets.delete(k);
   }
 }
 
@@ -133,12 +142,21 @@ export async function boundedForm(req: Request, max: number): Promise<FormData> 
 export function caller(req: Request): string {
   const trust = process.env.TRUST_PROXY?.trim().toLowerCase();
   if (trust === "cloudflare") {
-    return req.headers.get("cf-connecting-ip")?.trim() || "local";
+    return address(req.headers.get("cf-connecting-ip"));
   }
   const hops = req.headers.get("x-forwarded-for")?.split(",") ?? [];
   const depth = Number(trust);
   const i = Number.isInteger(depth) && depth > 0 ? hops.length - depth : hops.length - 1;
-  return hops[i]?.trim() || "local";
+  return address(hops[i]);
+}
+
+/** An IP address and nothing else, or one name for everything that is not. */
+function address(said: string | null | undefined): string {
+  const text = said?.trim() ?? "";
+  if (isIP(text)) return text;
+  // Some proxies add the port: 1.2.3.4:5678, or [2001:db8::1]:5678.
+  const bare = text.replace(/^\[(.+)\](?::\d+)?$/, "$1").replace(/^([\d.]+):\d+$/, "$1");
+  return isIP(bare) ? bare : "local";
 }
 
 /**

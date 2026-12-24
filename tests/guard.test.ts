@@ -1,6 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { allow, boundedForm, caller, newGiftCeiling, refund, sniffImage, TooLarge } from "@/lib/gift/guard";
+import { allow, boundedForm, caller, forAll, forOne, newGiftCeiling, refund, sniffImage, TooLarge } from "@/lib/gift/guard";
+
+const from = (who: string) => new Request("http://x/", { headers: { "x-forwarded-for": who } });
 
 const form = (bytes: number) => {
   const f = new FormData();
@@ -48,11 +50,25 @@ test("limits count, run out, and can be given back", () => {
 });
 
 test("a flood of invented callers does not reset a shared limit", () => {
-  assert.ok(allow("pass:gift:tok", 1, 3_600_000));
-  assert.ok(allow("new:all", 1, 3_600_000));
-  for (let i = 0; i < 45_000; i++) allow(`new:forged-${i}`, 10, 3_600_000);
-  assert.ok(!allow("pass:gift:tok", 1, 3_600_000));
-  assert.ok(!allow("new:all", 1, 3_600_000));
+  const shared = [forAll("pass:tok"), forAll("new")];
+  for (const key of shared) assert.ok(allow(key, 1, 3_600_000));
+  const first = forOne("new", from("10.0.0.0"));
+  for (let i = 0; i < 45_000; i++) {
+    allow(forOne("new", from(`10.${i >> 16}.${(i >> 8) & 255}.${i & 255}`)), 1, 3_600_000);
+  }
+  for (const key of shared) assert.ok(!allow(key, 1, 3_600_000));
+  assert.ok(allow(first, 1, 3_600_000), "old callers are let go, so the list stays bounded");
+});
+
+test("nobody can call themselves a name that lands on a shared counter", () => {
+  const names = ["all", "gift", "gift:tok", "all|new", "new", "|", "x".repeat(9000), "1.2.3.4|x"];
+  for (const name of names) {
+    assert.equal(caller(from(name)), "local", name.slice(0, 20));
+    for (const what of ["new", "pass:tok"]) assert.ok(!forOne(what, from(name)).startsWith("all|"));
+  }
+  assert.equal(caller(from("1.2.3.4:5678")), "1.2.3.4");
+  assert.equal(caller(from("[2001:db8::1]:443")), "2001:db8::1");
+  assert.equal(caller(from("2001:db8::1")), "2001:db8::1");
 });
 
 test("the hourly ceiling is a sane number whatever the environment says", () => {

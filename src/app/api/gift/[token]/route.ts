@@ -2,7 +2,7 @@
 import { NextResponse } from "next/server";
 import { readGift, revokeGift } from "@/lib/gift/store";
 import { secretMatches } from "@/lib/gift/record";
-import { allow, caller } from "@/lib/gift/guard";
+import { allow, forOne } from "@/lib/gift/guard";
 import { storageReady } from "@/lib/storage/r2";
 
 export const runtime = "nodejs";
@@ -10,7 +10,7 @@ export const runtime = "nodejs";
 export async function DELETE(req: Request, ctx: { params: Promise<{ token: string }> }) {
   if (!storageReady()) return new NextResponse(null, { status: 404 });
   const { token } = await ctx.params;
-  if (!allow(`revoke:${caller(req)}`, 30, 60 * 60 * 1000)) {
+  if (!allow(forOne("revoke", req), 30, 60 * 60 * 1000)) {
     return NextResponse.json({ error: "Too many requests." }, { status: 429 });
   }
 

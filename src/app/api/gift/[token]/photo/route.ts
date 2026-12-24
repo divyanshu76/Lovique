@@ -14,7 +14,7 @@ import { NextResponse } from "next/server";
 import { getObject, storageReady } from "@/lib/storage/r2";
 import { readGift } from "@/lib/gift/store";
 import { giftState } from "@/lib/gift/record";
-import { allow, caller } from "@/lib/gift/guard";
+import { allow, forOne } from "@/lib/gift/guard";
 import { holdsPass } from "@/lib/gift/unlock";
 
 export const runtime = "nodejs";
@@ -22,7 +22,7 @@ export const runtime = "nodejs";
 export async function GET(req: Request, ctx: { params: Promise<{ token: string }> }) {
   if (!storageReady()) return new NextResponse(null, { status: 404 });
   const { token } = await ctx.params;
-  if (!allow(`photo:${caller(req)}`, 120, 60_000)) {
+  if (!allow(forOne("photo", req), 120, 60_000)) {
     return new NextResponse(null, { status: 429 });
   }
 
