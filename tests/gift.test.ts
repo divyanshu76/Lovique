@@ -27,10 +27,11 @@ test("a withdrawal key can be read back, and nothing else passes for one", () =>
 });
 
 test("passcodes and keys match only themselves", () => {
-  const stored = hashPasscode("1234");
-  assert.ok(!stored.includes("1234"));
-  assert.ok(passcodeMatches("1234", stored));
-  assert.ok(!passcodeMatches("1235", stored));
+  // Not digits alone: what is stored is random hex, which can hold "1234" by chance.
+  const stored = hashPasscode("velvet-1234");
+  assert.ok(!stored.includes("velvet"));
+  assert.ok(passcodeMatches("velvet-1234", stored));
+  assert.ok(!passcodeMatches("velvet-1235", stored));
   assert.ok(secretMatches("k", hashManageKey("k")));
   assert.ok(!secretMatches("j", hashManageKey("k")));
 });
