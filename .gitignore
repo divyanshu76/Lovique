@@ -1,0 +1,19 @@
+node_modules
+.next
+out
+.env*
+!.env.example
+*.tsbuildinfo
+next-env.d.ts
+# Kept out of the repo: personal photographs and working scratch.
+private-backup/
+tools/qa-*.png
+node_modules/
+.next/
+
+# A commercial kit that lives in this folder locally. Its licence forbids
+# redistributing its files, so it must never be committed.
+Living Pond_ Complete Kit.zip
+
+# Reference research notes: working material, kept out of the public repo.
+AUDIT.md

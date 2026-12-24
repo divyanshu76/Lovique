@@ -1,0 +1,132 @@
+/**
+ * Creating a hosted gift.
+ *
+ * This is the route where the product's oldest promise changes, so it is
+ * worth being plain about it: everything below this line means the
+ * photograph leaves the sender's device. It is not a backup of the file
+ * they picked — the browser sends a re-encode of the cropped picture, which
+ * drops EXIF, and with it the camera, the timestamp and quite often the
+ * street the photo was taken on. What arrives here is the picture, and
+ * nothing that was travelling alongside it.
+ */
+import { NextResponse } from "next/server";
+import { storageReady, putObject } from "@/lib/storage/r2";
+import { newObjectKey, newToken, hashManageKey, hashPasscode } from "@/lib/gift/record";
+import { writeGift } from "@/lib/gift/store";
+import { sanitiseGift } from "@/lib/gift/types";
+import { allow, caller, sniffImage, MAX_PHOTO_BYTES } from "@/lib/gift/guard";
+import { randomBytes } from "node:crypto";
+import { DEFAULT_FRAMING } from "@/lib/framing";
+
+export const runtime = "nodejs";
+
+export async function POST(req: Request) {
+  if (!storageReady()) {
+    return NextResponse.json(
+      { error: "This deployment has no storage configured, so links cannot be hosted." },
+      { status: 501 },
+    );
+  }
+  if (!allow(`new:${caller(req)}`, 10, 60 * 60 * 1000)) {
+    return NextResponse.json({ error: "Too many gifts just now." }, { status: 429 });
+  }
+
+  let form: FormData;
+  try {
+    form = await req.formData();
+  } catch {
+    return NextResponse.json({ error: "Could not read that." }, { status: 400 });
+  }
+
+  const file = form.get("photo");
+  if (!(file instanceof Blob) || file.size === 0) {
+    return NextResponse.json({ error: "No photograph." }, { status: 400 });
+  }
+  if (file.size > MAX_PHOTO_BYTES) {
+    return NextResponse.json({ error: "That photograph is too large." }, { status: 413 });
+  }
+
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  const type = sniffImage(bytes);
+  if (!type) {
+    return NextResponse.json(
+      { error: "That file is not a JPEG, PNG or WebP." },
+      { status: 415 },
+    );
+  }
+
+  const gift = sanitiseGift(json(form.get("gift")));
+  const crop = json(form.get("crop"));
+  const passcode = text(form.get("passcode"), 32);
+  const days = Number(text(form.get("expiresDays"), 4) ?? "");
+
+  const token = newToken();
+  const manageKey = randomBytes(24).toString("base64url");
+  const photoKey = newObjectKey("p");
+
+  await putObject(photoKey, bytes, type);
+
+  await writeGift({
+    v: 1,
+    token,
+    created: new Date().toISOString(),
+    expires:
+      Number.isFinite(days) && days > 0
+        ? new Date(Date.now() + Math.min(days, 365) * 86400_000).toISOString()
+        : null,
+    revoked: false,
+    manageHash: hashManageKey(manageKey),
+    passHash: passcode ? hashPasscode(passcode) : null,
+    social: form.get("social") === "1",
+    photo: { key: photoKey, type },
+    // The derived preview is made on demand by the opengraph route, so a
+    // gift nobody shares never has a second copy of the picture made at all.
+    preview: null,
+    crop: crop && typeof crop === "object" ? (crop as never) : { zoom: 1, offsetX: 0, offsetY: 0 },
+    framing: pick(form.get("framing"), ["portrait", "square", "landscape"], DEFAULT_FRAMING),
+    colour: pick(form.get("colour"), ["warm", "colour"], "warm"),
+    gift,
+  });
+
+  // The manage key is returned exactly once and stored only as a hash. If
+  // the sender loses it they can no longer revoke the gift, which is the
+  // price of not having accounts.
+  return NextResponse.json({ token, manageKey }, { status: 201 });
+}
+
+function json(v: FormDataEntryValue | null): unknown {
+  if (typeof v !== "string") return null;
+  try {
+    return JSON.parse(v);
+  } catch {
+    return null;
+  }
+}
+
+function text(v: FormDataEntryValue | null, max: number): string | null {
+  return typeof v === "string" && v.length > 0 ? v.slice(0, max) : null;
+}
+
+function pick<T extends string>(
+  v: FormDataEntryValue | null,
+  allowed: readonly T[],
+  fallback: T,
+): T {
+  return typeof v === "string" && (allowed as readonly string[]).includes(v)
+    ? (v as T)
+    : fallback;
+}
+
+/**
+ * Whether this deployment can host a gift at all.
+ *
+ * The editor asks before it offers the choice, because a build with no R2
+ * configured should not show a sender a button that will fail. It answers
+ * with one header and no body: nothing here is worth a payload.
+ */
+export function OPTIONS() {
+  return new NextResponse(null, {
+    status: 204,
+    headers: { "x-gift-hosting": storageReady() ? "ready" : "off" },
+  });
+}

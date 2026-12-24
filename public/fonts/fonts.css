@@ -1,0 +1,68 @@
+@font-face{font-family:'GT latin';font-style:normal;font-weight:400;font-display:block;src:url('/fonts/latin-400.woff2') format('woff2');}
+@font-face{font-family:'GT latin';font-style:normal;font-weight:600;font-display:block;src:url('/fonts/latin-600-1.woff2') format('woff2');}
+@font-face{font-family:'GT cyrillic';font-style:normal;font-weight:400;font-display:block;src:url('/fonts/cyrillic-400.woff2') format('woff2');}
+@font-face{font-family:'GT cyrillic';font-style:normal;font-weight:600;font-display:block;src:url('/fonts/cyrillic-600-1.woff2') format('woff2');}
+@font-face{font-family:'GT greek';font-style:normal;font-weight:400;font-display:block;src:url('/fonts/greek-400.woff2') format('woff2');}
+@font-face{font-family:'GT greek';font-style:normal;font-weight:600;font-display:block;src:url('/fonts/greek-600-1.woff2') format('woff2');}
+@font-face{font-family:'GT devanagari';font-style:normal;font-weight:400;font-display:block;src:url('/fonts/devanagari-400.woff2') format('woff2');}
+@font-face{font-family:'GT devanagari';font-style:normal;font-weight:600;font-display:block;src:url('/fonts/devanagari-600-1.woff2') format('woff2');}
+@font-face{font-family:'GT bengali';font-style:normal;font-weight:400;font-display:block;src:url('/fonts/bengali-400.woff2') format('woff2');}
+@font-face{font-family:'GT bengali';font-style:normal;font-weight:600;font-display:block;src:url('/fonts/bengali-600-1.woff2') format('woff2');}
+@font-face{font-family:'GT gurmukhi';font-style:normal;font-weight:400;font-display:block;src:url('/fonts/gurmukhi-400.woff2') format('woff2');}
+@font-face{font-family:'GT gurmukhi';font-style:normal;font-weight:600;font-display:block;src:url('/fonts/gurmukhi-600-1.woff2') format('woff2');}
+@font-face{font-family:'GT gujarati';font-style:normal;font-weight:400;font-display:block;src:url('/fonts/gujarati-400.woff2') format('woff2');}
+@font-face{font-family:'GT gujarati';font-style:normal;font-weight:600;font-display:block;src:url('/fonts/gujarati-600-1.woff2') format('woff2');}
+@font-face{font-family:'GT oriya';font-style:normal;font-weight:400;font-display:block;src:url('/fonts/oriya-400.woff2') format('woff2');}
+@font-face{font-family:'GT oriya';font-style:normal;font-weight:600;font-display:block;src:url('/fonts/oriya-600-1.woff2') format('woff2');}
+@font-face{font-family:'GT tamil';font-style:normal;font-weight:400;font-display:block;src:url('/fonts/tamil-400.woff2') format('woff2');}
+@font-face{font-family:'GT tamil';font-style:normal;font-weight:600;font-display:block;src:url('/fonts/tamil-600-1.woff2') format('woff2');}
+@font-face{font-family:'GT telugu';font-style:normal;font-weight:400;font-display:block;src:url('/fonts/telugu-400.woff2') format('woff2');}
+@font-face{font-family:'GT telugu';font-style:normal;font-weight:600;font-display:block;src:url('/fonts/telugu-600-1.woff2') format('woff2');}
+@font-face{font-family:'GT kannada';font-style:normal;font-weight:400;font-display:block;src:url('/fonts/kannada-400.woff2') format('woff2');}
+@font-face{font-family:'GT kannada';font-style:normal;font-weight:600;font-display:block;src:url('/fonts/kannada-600-1.woff2') format('woff2');}
+@font-face{font-family:'GT malayalam';font-style:normal;font-weight:400;font-display:block;src:url('/fonts/malayalam-400.woff2') format('woff2');}
+@font-face{font-family:'GT malayalam';font-style:normal;font-weight:600;font-display:block;src:url('/fonts/malayalam-600-1.woff2') format('woff2');}
+@font-face{font-family:'GT sinhala';font-style:normal;font-weight:400;font-display:block;src:url('/fonts/sinhala-400.woff2') format('woff2');}
+@font-face{font-family:'GT sinhala';font-style:normal;font-weight:600;font-display:block;src:url('/fonts/sinhala-600-1.woff2') format('woff2');}
+@font-face{font-family:'GT arabic';font-style:normal;font-weight:400;font-display:block;src:url('/fonts/arabic-400.woff2') format('woff2');}
+@font-face{font-family:'GT arabic';font-style:normal;font-weight:600;font-display:block;src:url('/fonts/arabic-600-1.woff2') format('woff2');}
+@font-face{font-family:'GT hebrew';font-style:normal;font-weight:400;font-display:block;src:url('/fonts/hebrew-400.woff2') format('woff2');}
+@font-face{font-family:'GT hebrew';font-style:normal;font-weight:600;font-display:block;src:url('/fonts/hebrew-600-1.woff2') format('woff2');}
+@font-face{font-family:'GT thai';font-style:normal;font-weight:400;font-display:block;src:url('/fonts/thai-400.woff2') format('woff2');}
+@font-face{font-family:'GT thai';font-style:normal;font-weight:600;font-display:block;src:url('/fonts/thai-600-1.woff2') format('woff2');}
+@font-face{font-family:'GT lao';font-style:normal;font-weight:400;font-display:block;src:url('/fonts/lao-400.woff2') format('woff2');}
+@font-face{font-family:'GT lao';font-style:normal;font-weight:600;font-display:block;src:url('/fonts/lao-600-1.woff2') format('woff2');}
+@font-face{font-family:'GT khmer';font-style:normal;font-weight:400;font-display:block;src:url('/fonts/khmer-400.woff2') format('woff2');}
+@font-face{font-family:'GT khmer';font-style:normal;font-weight:600;font-display:block;src:url('/fonts/khmer-600-1.woff2') format('woff2');}
+@font-face{font-family:'GT myanmar';font-style:normal;font-weight:400;font-display:block;src:url('/fonts/myanmar-400.woff2') format('woff2');}
+@font-face{font-family:'GT myanmar';font-style:normal;font-weight:600;font-display:block;src:url('/fonts/myanmar-600-1.woff2') format('woff2');}
+@font-face{font-family:'GT georgian';font-style:normal;font-weight:400;font-display:block;src:url('/fonts/georgian-400.woff2') format('woff2');}
+@font-face{font-family:'GT georgian';font-style:normal;font-weight:600;font-display:block;src:url('/fonts/georgian-600-1.woff2') format('woff2');}
+@font-face{font-family:'GT armenian';font-style:normal;font-weight:400;font-display:block;src:url('/fonts/armenian-400.woff2') format('woff2');}
+@font-face{font-family:'GT armenian';font-style:normal;font-weight:600;font-display:block;src:url('/fonts/armenian-600-1.woff2') format('woff2');}
+@font-face{font-family:'GT ethiopic';font-style:normal;font-weight:400;font-display:block;src:url('/fonts/ethiopic-400.woff2') format('woff2');}
+@font-face{font-family:'GT ethiopic';font-style:normal;font-weight:600;font-display:block;src:url('/fonts/ethiopic-600-1.woff2') format('woff2');}
+@font-face{font-family:'GT han';font-style:normal;font-weight:400;font-display:block;src:url('/fonts/han-400.woff2') format('woff2');}
+@font-face{font-family:'GT han';font-style:normal;font-weight:600;font-display:block;src:url('/fonts/han-600-1.woff2') format('woff2');}
+@font-face{font-family:'GT kana';font-style:normal;font-weight:400;font-display:block;src:url('/fonts/kana-400.woff2') format('woff2');}
+@font-face{font-family:'GT kana';font-style:normal;font-weight:600;font-display:block;src:url('/fonts/kana-600-1.woff2') format('woff2');}
+@font-face{font-family:'GT hangul';font-style:normal;font-weight:400;font-display:block;src:url('/fonts/hangul-400.woff2') format('woff2');}
+@font-face{font-family:'GT hangul';font-style:normal;font-weight:600;font-display:block;src:url('/fonts/hangul-600-1.woff2') format('woff2');}
+@font-face{font-family:'Shippori Mincho';font-style:normal;font-weight:400;font-display:swap;src:url('/fonts/mincho-latin-ext-normal-400-0.woff2') format('woff2');unicode-range:U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;}
+@font-face{font-family:'Shippori Mincho';font-style:normal;font-weight:400;font-display:swap;src:url('/fonts/mincho-latin-normal-400-1.woff2') format('woff2');unicode-range:U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;}
+@font-face{font-family:'Shippori Mincho';font-style:normal;font-weight:500;font-display:swap;src:url('/fonts/mincho-latin-ext-normal-500-2.woff2') format('woff2');unicode-range:U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;}
+@font-face{font-family:'Shippori Mincho';font-style:normal;font-weight:500;font-display:swap;src:url('/fonts/mincho-latin-normal-500-3.woff2') format('woff2');unicode-range:U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;}
+@font-face{font-family:'Shippori Mincho';font-style:normal;font-weight:600;font-display:swap;src:url('/fonts/mincho-latin-ext-normal-600-4.woff2') format('woff2');unicode-range:U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;}
+@font-face{font-family:'Shippori Mincho';font-style:normal;font-weight:600;font-display:swap;src:url('/fonts/mincho-latin-normal-600-5.woff2') format('woff2');unicode-range:U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;}
+@font-face{font-family:'Shippori Mincho';font-style:normal;font-weight:700;font-display:swap;src:url('/fonts/mincho-latin-ext-normal-700-6.woff2') format('woff2');unicode-range:U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;}
+@font-face{font-family:'Shippori Mincho';font-style:normal;font-weight:700;font-display:swap;src:url('/fonts/mincho-latin-normal-700-7.woff2') format('woff2');unicode-range:U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;}
+@font-face{font-family:'Nunito';font-style:normal;font-weight:400;font-display:swap;src:url('/fonts/nunito-latin-ext-normal-400-0.woff2') format('woff2');unicode-range:U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;}
+@font-face{font-family:'Nunito';font-style:normal;font-weight:400;font-display:swap;src:url('/fonts/nunito-latin-normal-400-1.woff2') format('woff2');unicode-range:U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;}
+@font-face{font-family:'Nunito';font-style:normal;font-weight:600;font-display:swap;src:url('/fonts/nunito-latin-ext-normal-600-2.woff2') format('woff2');unicode-range:U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;}
+@font-face{font-family:'Nunito';font-style:normal;font-weight:600;font-display:swap;src:url('/fonts/nunito-latin-normal-600-3.woff2') format('woff2');unicode-range:U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;}
+@font-face{font-family:'Nunito';font-style:normal;font-weight:700;font-display:swap;src:url('/fonts/nunito-latin-ext-normal-700-4.woff2') format('woff2');unicode-range:U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;}
+@font-face{font-family:'Nunito';font-style:normal;font-weight:700;font-display:swap;src:url('/fonts/nunito-latin-normal-700-5.woff2') format('woff2');unicode-range:U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;}
+@font-face{font-family:'Nunito';font-style:normal;font-weight:800;font-display:swap;src:url('/fonts/nunito-latin-ext-normal-800-6.woff2') format('woff2');unicode-range:U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;}
+@font-face{font-family:'Nunito';font-style:normal;font-weight:800;font-display:swap;src:url('/fonts/nunito-latin-normal-800-7.woff2') format('woff2');unicode-range:U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;}
+@font-face{font-family:'Noto Serif';font-style:italic;font-weight:400;font-display:swap;src:url('/fonts/caption-latin-ext-italic-400-0.woff2') format('woff2');unicode-range:U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;}
+@font-face{font-family:'Noto Serif';font-style:italic;font-weight:400;font-display:swap;src:url('/fonts/caption-latin-italic-400-1.woff2') format('woff2');unicode-range:U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;}
