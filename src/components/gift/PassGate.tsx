@@ -4,7 +4,7 @@
 import { useState } from "react";
 import { Button } from "@/components/ui/Button";
 
-export function PassGate({ token, recipient }: { token: string; recipient: string }) {
+export function PassGate({ token }: { token: string }) {
   const [pass, setPass] = useState("");
   const [busy, setBusy] = useState(false);
   const [wrong, setWrong] = useState<string | null>(null);
@@ -34,7 +34,7 @@ export function PassGate({ token, recipient }: { token: string; recipient: strin
   return (
     <div className="page gift-closed">
       <form className="gift-closed-card" onSubmit={submit}>
-        <h1>{recipient ? `${recipient},` : "Hello,"} there is a letter for you.</h1>
+        <h1>There is a letter for you.</h1>
         <p>It is locked. The person who sent it will have given you the code.</p>
         <label className="label" htmlFor="gift-pass">
           Passcode

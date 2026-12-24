@@ -32,9 +32,27 @@ function sweep(now: number) {
 }
 
 /** Best guess at who is asking, for limiting only. Never stored. */
+/**
+ * Who is asking, as well as that can be known from here.
+ *
+ * This read the first entry of X-Forwarded-For, which was wrong in a way
+ * that mattered: that entry is whatever the client wrote. Anyone could send
+ * a different one on every request and get a fresh allowance each time, so
+ * the passcode limiter counted to ten over and over and never stopped
+ * anybody. Only the last hop is written by infrastructure rather than by
+ * the sender, so that is the one to read; Cloudflare's own header is
+ * better still, because Cloudflare replaces it rather than appending.
+ *
+ * Even then this is only meaningful behind a proxy that overwrites the
+ * header. Directly exposed, every one of these is forgeable, which is why
+ * the passcode limiter no longer depends on this value alone.
+ */
 export function caller(req: Request): string {
-  const fwd = req.headers.get("x-forwarded-for");
-  return (fwd?.split(",")[0] ?? req.headers.get("cf-connecting-ip") ?? "local").trim();
+  const cf = req.headers.get("cf-connecting-ip");
+  if (cf) return cf.trim();
+  const hops = req.headers.get("x-forwarded-for")?.split(",") ?? [];
+  const last = hops[hops.length - 1]?.trim();
+  return last || "local";
 }
 
 /**

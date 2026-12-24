@@ -48,7 +48,7 @@ export async function readGift(token: string): Promise<GiftRecord | null> {
       preview: str((raw.preview as Record<string, unknown>)?.key)
         ? { key: str((raw.preview as Record<string, unknown>)?.key)! }
         : null,
-      crop: crop(raw.crop),
+      crop: sanitiseCrop(raw.crop),
       framing: one(raw.framing, ["portrait", "square", "landscape"], DEFAULT_FRAMING),
       colour: one(raw.colour, ["warm", "colour"], "warm"),
       gift: sanitiseGift(raw.gift),
@@ -96,7 +96,7 @@ function one<T extends string>(v: unknown, allowed: readonly T[], fallback: T): 
     : fallback;
 }
 
-function crop(v: unknown): CropTransform {
+export function sanitiseCrop(v: unknown): CropTransform {
   const o = (v && typeof v === "object" ? v : {}) as Record<string, unknown>;
   const num = (x: unknown, lo: number, hi: number, d: number) =>
     typeof x === "number" && Number.isFinite(x) ? Math.min(hi, Math.max(lo, x)) : d;

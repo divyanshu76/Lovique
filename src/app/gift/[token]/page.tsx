@@ -27,7 +27,15 @@ export async function generateMetadata({ params }: Params): Promise<Metadata> {
     return { title: "LOVIQUE", robots: { index: false, follow: false } };
   }
 
-  const who = record.gift.recipient.trim();
+  /*
+    The name only appears if the sender asked for it.
+
+    The image was already gated on this and the title was not, which made
+    the editor's checkbox a lie: it offers to put their name on the chat
+    preview, and the name went into og:title either way. A link forwarded
+    into a group chat would have shown it to everyone there.
+  */
+  const who = record.social ? record.gift.recipient.trim() : "";
   const title = who ? `${who}, a letter is waiting for you` : "A letter is waiting for you";
   const description = "Someone made you a picture out of the words “I love you”.";
 
@@ -57,7 +65,9 @@ export default async function HostedGiftPage({ params }: Params) {
   if (state !== "ok" || !record) return <GiftClosed reason={state === "ok" ? "missing" : state} />;
 
   if (record.passHash && !(await holdsPass(token))) {
-    return <PassGate token={token} recipient={record.gift.recipient} />;
+    // No name before the code. Handing it over on the locked page would
+    // give away most of what the passcode is there to keep.
+    return <PassGate token={token} />;
   }
 
   return (

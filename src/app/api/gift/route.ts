@@ -15,10 +15,16 @@ import { newObjectKey, newToken, hashManageKey, hashPasscode } from "@/lib/gift/
 import { writeGift } from "@/lib/gift/store";
 import { sanitiseGift } from "@/lib/gift/types";
 import { allow, caller, sniffImage, MAX_PHOTO_BYTES } from "@/lib/gift/guard";
+import { sanitiseCrop } from "@/lib/gift/store";
 import { randomBytes } from "node:crypto";
 import { DEFAULT_FRAMING } from "@/lib/framing";
 
 export const runtime = "nodejs";
+
+/** The photograph plus its wrapping, with room to spare and no more. */
+const MAX_BODY_BYTES = MAX_PHOTO_BYTES + 256 * 1024;
+/** Longer than any gift anyone writes, shorter than anything worth parsing. */
+const MAX_JSON_CHARS = 8_000;
 
 export async function POST(req: Request) {
   if (!storageReady()) {
@@ -29,6 +35,20 @@ export async function POST(req: Request) {
   }
   if (!allow(`new:${caller(req)}`, 10, 60 * 60 * 1000)) {
     return NextResponse.json({ error: "Too many gifts just now." }, { status: 429 });
+  }
+
+  /*
+    Refuse the body before reading it.
+
+    The photograph's size was checked after formData() had already parsed
+    the whole request, which is the wrong way round: by then the thing you
+    were going to reject is in memory. Content-Length is not binding — a
+    chunked request simply omits it — so this is a cheap first gate and not
+    the only one; the per-part check below still stands.
+  */
+  const declared = Number(req.headers.get("content-length") ?? "");
+  if (Number.isFinite(declared) && declared > MAX_BODY_BYTES) {
+    return NextResponse.json({ error: "That is too large to send." }, { status: 413 });
   }
 
   let form: FormData;
@@ -82,7 +102,10 @@ export async function POST(req: Request) {
     // The derived preview is made on demand by the opengraph route, so a
     // gift nobody shares never has a second copy of the picture made at all.
     preview: null,
-    crop: crop && typeof crop === "object" ? (crop as never) : { zoom: 1, offsetX: 0, offsetY: 0 },
+    // Clamped on the way in with the same rules the reader applies, so the
+    // bucket never holds a crop that the renderer would have to defend
+    // itself against later.
+    crop: sanitiseCrop(crop),
     framing: pick(form.get("framing"), ["portrait", "square", "landscape"], DEFAULT_FRAMING),
     colour: pick(form.get("colour"), ["warm", "colour"], "warm"),
     gift,
@@ -94,8 +117,14 @@ export async function POST(req: Request) {
   return NextResponse.json({ token, manageKey }, { status: 201 });
 }
 
+/**
+ * A JSON field, with a ceiling.
+ *
+ * The length check is before the parse, not after: a megabyte of nested
+ * brackets costs real time to parse and the result is thrown away anyway.
+ */
 function json(v: FormDataEntryValue | null): unknown {
-  if (typeof v !== "string") return null;
+  if (typeof v !== "string" || v.length > MAX_JSON_CHARS) return null;
   try {
     return JSON.parse(v);
   } catch {

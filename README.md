@@ -424,6 +424,14 @@ still lifted out of it.
 - **Firefox cannot currently export MP4** and will fall back to WebM; very old browsers
   without MediaRecorder are told plainly that they cannot export at all, rather than being
   given a button that fails.
+- **The passcode has two limiters, and only one of them counts for much.**
+  Thirty wrong answers an hour per gift, which depends on nothing the client
+  sends, plus ten per apparent caller. The second is advisory: a caller is
+  identified from `cf-connecting-ip`, or failing that the last hop of
+  `X-Forwarded-For`, and neither is trustworthy unless a proxy in front of
+  this rewrites them. Deployed bare, treat the per-gift ceiling as the only
+  real one. It can also be used to lock a gift for an hour by guessing at it;
+  the sender can withdraw and reissue.
 - **Rate limiting counts in one process's memory.** On a single instance it stops the
   obvious abuse, including walking a short passcode. Across several instances each gets
   its own allowance, and a serverless deployment may hand out a fresh one per cold start.
