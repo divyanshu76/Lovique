@@ -57,7 +57,6 @@ test("with part of a song in it that there is leave to film", async (t) => {
   await page.getByRole("switch", { name: "A Song for the Two of You" }).click();
   await page.getByRole("button", { name: "Choose a love song" }).click();
   await page.locator(".song-card", { hasText: "Khat" }).click();
-  await page.getByRole("slider", { name: "Where it ends" }).press("End");
   await page.getByRole("slider", { name: "Go to anywhere in the song" }).fill(String(PART.start));
   await page.getByRole("button", { name: "Use This Song" }).click();
 
@@ -123,6 +122,29 @@ test("with part of a song in it that there is leave to film", async (t) => {
   t.diagnostic(`peak ${peak.toFixed(2)}, alike ${best.score.toFixed(3)}, ${(out * 1000).toFixed(0)} ms from the picture, which moves at ${moves} s`);
   assert.ok(best.score > 0.98, `only ${best.score} alike`);
   assert.ok(Math.abs(out) < 0.1, `${out} s out`);
+});
+
+test("a part that is longer than the film goes softly where the film ends", async (t) => {
+  const ctx = await chrome.newContext({ ...DESKTOP, acceptDownloads: true });
+  t.after(() => ctx.close());
+  const page = await ctx.newPage();
+  site.later(1);
+  await wrap(page, site.base, await uniquePhoto(chrome, 9));
+  await page.getByRole("switch", { name: "A Song for the Two of You" }).click();
+  await page.getByRole("button", { name: "Choose a love song" }).click();
+  await page.locator('.song[data-can="true"]', { hasText: "Khat" }).locator(".song-card").click();
+  await page.getByRole("slider", { name: "Where it ends" }).press("End");
+  await page.locator(".clip-says dd", { hasText: "60.0 s" }).waitFor();
+  await page.getByRole("button", { name: "Use This Song" }).click();
+  await page.getByLabel(/Include the soundtrack/).check();
+  const downloading = page.waitForEvent("download", { timeout: 90_000 });
+  await page.getByRole("button", { name: "Download video" }).click();
+  const file = path.join(dir, "minute.mp4");
+  await (await downloading).saveAs(file);
+  const film = await samples(file), long = film.length / RATE;
+  assert.ok(Math.abs(long - SECONDS) < 0.8, `the film is as long as it was: ${long}`);
+  assert.ok(loud(film, SECONDS - 6, SECONDS - 4) > loud(film, 15, 23) * 0.6, "there is music nearly to the end");
+  assert.ok(loud(film, long - 0.25, long - 0.05) < loud(film, 15, 23) * 0.35, "and it is not cut off");
 });
 
 test("a file of the sender's own is never in it, whatever they say about it", async (t) => {
