@@ -243,7 +243,9 @@ async function readSong(raw: unknown, file: FormDataEntryValue | null) {
   const seconds = heard.seconds ?? Number(said.seconds);
   if (!(seconds > 0)) return no("The song is empty.", 400);
   if (seconds > MUSIC.seconds + 2) return no(`A song can be ${MUSIC.seconds} seconds at most.`, 413);
-  const song = { key: newSongKey(), bytes: withoutTags(whole, heard.type), type: heard.type };
+  const bytes = withoutTags(whole, heard.type);
+  if (!bytes) return no("That song has something in it besides music that could not be taken out. Choose another.", 415);
+  const song = { key: newSongKey(), bytes, type: heard.type };
   return {
     music: { kind: "own" as const, key: song.key, type: heard.type, seconds: Math.min(MUSIC.seconds, seconds), title: songTitle(said.title) },
     song,

@@ -31,6 +31,7 @@ export async function songFrom(file: File): Promise<Song> {
   if (heard.seconds && heard.seconds > MUSIC.seconds + 1) throw tooLong(heard.seconds);
 
   const bytes = withoutTags(raw, heard.type);
+  if (!bytes) throw new SongError("That file has something in it besides music that we could not take out. Save it again as an MP3, or choose another.");
   if (bytes.length > MUSIC.bytes) throw new SongError(`That song is ${(bytes.length / MB).toFixed(1)} MB. It can be ${LARGEST} at most.`);
   const blob = new Blob([bytes], { type: heard.type });
   const seconds = await lengthOf(blob, heard.type, heard.seconds);

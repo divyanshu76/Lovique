@@ -9,7 +9,7 @@
  * about where it is kept reaches this component.
  */
 
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import dynamic from "next/dynamic";
 import { Button } from "@/components/ui/Button";
 import { GiftClosed } from "@/components/gift/GiftClosed";
@@ -51,6 +51,10 @@ export function HostedGift({
   const at = `/api/gift/${encodeURIComponent(token)}`;
   const secret = useMemo(() => reveal && { reveal, load: () => fetchSecret(`${at}/secret`) }, [reveal, at]);
   const card = useMemo(() => voice && { ...voice, src: `${at}/voice` }, [voice, at]);
+  const closed = useCallback(async () => {
+    const res = await fetch(at, { cache: "no-store" }).catch(() => null);
+    return res?.status === 404 || res?.status === 410;
+  }, [at]);
   const [photo, setPhoto] = useState<DecodedPhoto | null>(null);
   // Gone and unreachable are different things to be told. One is final; the
   // other is a train going through a tunnel.
@@ -135,6 +139,7 @@ export function HostedGift({
         secret={secret}
         voice={card}
         music={music}
+        closed={closed}
       />
     </div>
   );

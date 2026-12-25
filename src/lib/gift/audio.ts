@@ -60,35 +60,45 @@ function ogg(view: DataView, b: Uint8Array): Heard | null {
   return { type: "audio/ogg", seconds: sane((last - skip) / rate) };
 }
 
+const number = (b: Uint8Array, at: number, n: number) => {
+  let v = 0;
+  for (let i = 0; i < n; i++) v = v * 256 + b[at + i];
+  return v;
+};
+
+/** The boxes that are stepped into. */
+export const WEBM_INSIDE = new Set([0x1a45dfa3, 0x18538067, 0x1549a966, 0x1654ae6b, 0xae, 0x1f43b675, 0xa0]);
+
+/** What the box that begins here is, and where its inside begins. Null if none does. */
+export function ebml(b: Uint8Array, at: number): { id: number; body: number; size: number } | null {
+  const idLength = Math.clz32(b[at]) - 23;
+  if (idLength > 4) return null;
+  const from = at + idLength;
+  const sizeLength = Math.clz32(b[from]) - 23;
+  if (sizeLength > 8) return null;
+  // The mark goes before the sum: with it on, eight bytes are more than a
+  // number can hold exactly, and the answer comes out a few bytes wrong.
+  const size = (b[from] & (0xff >> sizeLength)) * 256 ** (sizeLength - 1) + number(b, from + 1, sizeLength - 1);
+  return { id: number(b, at, idLength), body: from + sizeLength, size };
+}
+
 /**
  * WebM is boxes in boxes, and a recording made live does not know how long its
  * own boxes are. So they are not nested here: the outer ones are stepped into,
  * the rest are stepped over, and the times are picked up on the way past.
  */
 function webm(view: DataView, b: Uint8Array): Heard | null {
-  const INSIDE = new Set([0x1a45dfa3, 0x18538067, 0x1549a966, 0x1654ae6b, 0xae, 0x1f43b675, 0xa0]);
-  const number = (at: number, n: number) => {
-    let v = 0;
-    for (let i = 0; i < n; i++) v = v * 256 + b[at + i];
-    return v;
-  };
   let at = 0;
   let scale = 1_000_000;
   let cluster = 0;
   let last = 0;
   let sound = false;
   while (at < b.length - 1) {
-    const idLength = Math.clz32(b[at]) - 23;
-    if (idLength > 4) break;
-    const id = number(at, idLength);
-    at += idLength;
-    const sizeLength = Math.clz32(b[at]) - 23;
-    if (sizeLength > 8) break;
-    // The mark goes before the sum: with it on, eight bytes are more than a
-    // number can hold exactly, and the answer comes out a few bytes wrong.
-    const size = (b[at] & (0xff >> sizeLength)) * 256 ** (sizeLength - 1) + number(at + 1, sizeLength - 1);
-    at += sizeLength;
-    if (INSIDE.has(id)) continue;
+    const box = ebml(b, at);
+    if (!box) break;
+    const { id, size } = box;
+    at = box.body;
+    if (WEBM_INSIDE.has(id)) continue;
     if (id === 0x4282 && !/^webm/.test(ascii(b, at, size))) return null;
     if (id === 0x83) {
       if (b[at] !== 2) return null;
@@ -96,8 +106,8 @@ function webm(view: DataView, b: Uint8Array): Heard | null {
     }
     // No number in one of these is longer, and one that says so is not a number.
     if ((id === 0x2ad7b1 || id === 0xe7) && (size > 8 || at + size > b.length)) return null;
-    if (id === 0x2ad7b1) scale = number(at, size);
-    if (id === 0xe7) cluster = number(at, size);
+    if (id === 0x2ad7b1) scale = number(b, at, size);
+    if (id === 0xe7) cluster = number(b, at, size);
     if (id === 0xa3 || id === 0xa1) last = Math.max(last, cluster + view.getInt16(at + 1));
     at += size;
   }
@@ -180,12 +190,14 @@ export const mp3Start = (b: Uint8Array) =>
 
 /**
  * An MP3 has no box around it and nowhere that says how long it is. It is one
- * short frame after another, so they are counted. The first has to be followed
- * by two more where it says they will be, or any noise would do.
+ * short frame after another, so they are counted. The first of a stretch has to
+ * be followed by two more where it says they will be, or any noise would do.
+ *
+ * These stretches are the song. What `tags.ts` keeps is these and nothing else,
+ * so there is no second opinion about what is sound and what was written there.
  */
-function mp3(b: Uint8Array): Heard<MusicType> | null {
-  let at = mp3Start(b);
-  const most = at + 8192;
+export function mp3Runs(b: Uint8Array): { from: number; to: number; seconds: number }[] {
+  const runs: { from: number; to: number; seconds: number }[] = [];
   const real = (from: number) => {
     for (let n = 0, i = from; n < 3; n++) {
       const f = frame(b, i);
@@ -194,13 +206,34 @@ function mp3(b: Uint8Array): Heard<MusicType> | null {
     }
     return true;
   };
-  while (at < b.length && at < most && !real(at)) at++;
-  if (at >= b.length || at >= most) return null;
-  let seconds = 0;
-  while (at < b.length) {
-    const f = frame(b, at);
-    seconds += f ? f.seconds : 0;
-    at += f ? f.size : 1;
+  let at = mp3Start(b);
+  const most = at + 8192;
+  while (at < b.length && (runs.length > 0 || at < most)) {
+    if (!real(at)) {
+      at++;
+      continue;
+    }
+    const run = { from: at, to: at, seconds: 0 };
+    let last = { size: 0, seconds: 0 };
+    for (let f = frame(b, at); f && at + f.size <= b.length; f = frame(b, at)) {
+      last = f;
+      at += f.size;
+      run.seconds += f.seconds;
+    }
+    run.to = at;
+    // Cut short, the last one would run on into whatever was written after it.
+    if (at < b.length && !frame(b, at) && !/^(TAG|APE|ID3|LYR)/.test(ascii(b, at, 3))) {
+      run.to -= last.size;
+      run.seconds -= last.seconds;
+      at = run.to + 1;
+    }
+    if (run.to > run.from) runs.push(run);
+    at = Math.max(at, run.to + 1);
   }
-  return { type: "audio/mpeg", seconds: sane(seconds) };
+  return runs;
+}
+
+function mp3(b: Uint8Array): Heard<MusicType> | null {
+  const runs = mp3Runs(b);
+  return runs.length ? { type: "audio/mpeg", seconds: sane(runs.reduce((s, r) => s + r.seconds, 0)) } : null;
 }

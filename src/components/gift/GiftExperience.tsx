@@ -80,6 +80,7 @@ export function GiftExperience({
   secret = null,
   voice = null,
   music = null,
+  closed,
 }: {
   gift: GiftConfig;
   /** Null when the link did not bring a photograph. Nothing takes its place. */
@@ -91,6 +92,8 @@ export function GiftExperience({
   voice?: VoiceCard | null;
   /** Begins as the letter opens, if the browser allows it. */
   music?: Soundtrack | null;
+  /** Whether the gift has been taken back or has run out since the page came. */
+  closed?: () => Promise<boolean>;
 }) {
   const [run, setRun] = useState(0);
   const [phase, setPhase] = useState<Phase>("sealed");
@@ -136,6 +139,23 @@ export function GiftExperience({
   const tuneLength = music?.seconds ?? 0;
   const tune = useMemo(() => (tuneSrc ? new MusicSound(tuneSrc, tuneLength) : null), [tuneSrc, tuneLength]);
   useEffect(() => () => tune?.reset(), [tune]);
+
+  // The server gives nothing more out once a gift has closed, but a sound is
+  // most often all here by then. So while one is heard, it is asked now and again.
+  useEffect(() => {
+    const sounds = [sound, tune].filter((s) => s !== null);
+    if (!closed || !sounds.length) return;
+    let gone = false;
+    const id = window.setInterval(async () => {
+      if (!sounds.some((s) => s.now().at === "playing") || !(await closed()) || gone) return;
+      window.clearInterval(id);
+      for (const s of sounds) s.end();
+    }, 10_000);
+    return () => {
+      gone = true;
+      window.clearInterval(id);
+    };
+  }, [closed, sound, tune]);
 
   // Looking for the hidden message, which is a layer over the picture. Where
   // that layer cannot be seen through, the picture need not be drawn.

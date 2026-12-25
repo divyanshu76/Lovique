@@ -191,7 +191,7 @@ test("what is written in a file is shown to its owner and left out of what is se
     const { title, artist, art } = readTags(whole, type);
     assert.deepEqual([title, artist, art?.type], ["Evening Walk", "The Testers", "image/png"], name);
     assert.ok(has(whole, "buyer@example.com"));
-    const bare = withoutTags(whole, type);
+    const bare = withoutTags(whole, type)!;
     for (const w of ["buyer@example.com", "Evening Walk", "The Testers", "PNG"]) assert.ok(!has(bare, w), `${name} still says ${w}`);
     assert.deepEqual(readTags(bare, type), { title: "", artist: "", art: null });
     assert.deepEqual(sniffMusic(bare)?.type, type);
@@ -203,6 +203,67 @@ test("what is written in a file is shown to its owner and left out of what is se
     assert.doesNotThrow(() => (readTags(mp3.slice(0, cut), "audio/mpeg"), withoutTags(mp3.slice(0, cut), "audio/mpeg")));
     assert.doesNotThrow(() => (readTags(m4a.slice(0, cut), "audio/mp4"), withoutTags(m4a.slice(0, cut), "audio/mp4")));
   }
+  for (const [name, type] of [["tagged.ogg", "audio/ogg"], ["vorbis.webm", "audio/webm"], ["tagged.m4a", "audio/mp4"], ["tagged.mp3", "audio/mpeg"]] as const) {
+    const whole = sound(name);
+    for (let cut = 0; cut < whole.length; cut += 211) {
+      const bare = withoutTags(whole.slice(0, cut), type);
+      assert.ok(!bare || !has(bare, NAME), `${name} cut at ${cut}`);
+    }
+  }
+});
+
+const bytes = (...parts: (string | number[] | Uint8Array)[]) => new Uint8Array(Buffer.concat(parts.map((p) => (typeof p === "string" ? Buffer.from(p, "latin1") : Buffer.from(p)))));
+const be = (n: number, wide = 4) => Array.from({ length: wide }, (_, i) => Math.floor(n / 256 ** (wide - 1 - i)) % 256);
+const NAME = "buyer@example.com";
+
+test("nothing is left written in any kind of file that is taken", () => {
+  for (const [name, type] of [["tagged.ogg", "audio/ogg"], ["tagged.opus", "audio/ogg"], ["tagged.webm", "audio/webm"], ["vorbis.webm", "audio/webm"]] as const) {
+    const whole = sound(name);
+    assert.ok(has(whole, NAME), `${name} says it to begin with`);
+    const bare = withoutTags(whole, type)!;
+    for (const w of [NAME, "Evening Walk", "The Testers", "Lavf", "Lavc"]) assert.ok(!has(bare, w), `${name} still says ${w}`);
+    assert.deepEqual(sniffMusic(bare), sniffMusic(whole), name);
+  }
+});
+
+test("wherever in an MP3 it is written, it is left out", () => {
+  const mp3 = withoutTags(sound("tagged.mp3"), "audio/mpeg")!;
+  const id3 = (body: string) => bytes("ID3\x03\0\0", [0, 0, body.length >> 7, body.length & 127], body);
+  const v1 = bytes("TAG", NAME.padEnd(125));
+  const ape = bytes("APETAGEX", NAME, new Uint8Array(30), "APETAGEX", [208, 7, 0, 0, 79, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0], new Uint8Array(8));
+  const half = mp3.length >> 1;
+  for (const [what, file] of Object.entries({
+    "two at the front": bytes(id3(NAME), id3(NAME), mp3),
+    "ape at the front": bytes(ape, mp3),
+    "three at the back": bytes(mp3, ape, v1, id3(NAME)),
+    "lyrics at the back": bytes(mp3, "LYRICSBEGIN", NAME, "000028LYRICS200", v1),
+    "in the middle": bytes(mp3.slice(0, half), id3(NAME), mp3.slice(half)),
+    "after a frame cut short": bytes(mp3.slice(0, -40), v1),
+  })) {
+    const bare = withoutTags(file, "audio/mpeg")!;
+    assert.ok(!has(bare, NAME) && !has(bare, "TAG"), what);
+    assert.ok(bare.length > mp3.length - 1500, `${what}: ${mp3.length - bare.length} bytes of the song went too`);
+  }
+  assert.deepEqual(withoutTags(bytes(id3(NAME), mp3, v1), "audio/mpeg"), mp3, "to the last byte");
+});
+
+test("an MP4 that hides something in an odd way has it painted over, or is refused", () => {
+  const m4a = sound("tagged.m4a");
+  const wide = bytes(m4a, be(1), "uuid", be(16 + 16 + NAME.length, 8), new Uint8Array(16), NAME);
+  const old = bytes(m4a, be(8 + NAME.length), "free", NAME, be(8 + NAME.length), "abcd", NAME, be(0), "skip", NAME);
+  for (const file of [wide, old]) {
+    const bare = withoutTags(file, "audio/mp4")!;
+    assert.ok(!has(bare, NAME));
+    assert.equal(bare.length, file.length);
+    assert.equal(sniffMusic(bare)!.type, "audio/mp4");
+  }
+  // What follows cannot be followed, so none of it can be vouched for.
+  assert.equal(withoutTags(bytes(m4a, be(5), "uuid", NAME), "audio/mp4"), null);
+  // Half of something is not sent.
+  assert.ok(!has(withoutTags(bytes(m4a, be(900), "uuid", NAME), "audio/mp4")!, NAME));
+  const words = m4a.slice();
+  words.set(Buffer.from("text"), Buffer.from(m4a).indexOf("soun"));
+  assert.equal(withoutTags(words, "audio/mp4"), null, "a track of words is not a song");
 });
 
 /* --- sending one ------------------------------------------------------------------------ */
@@ -309,6 +370,25 @@ test("a song that came with an ordinary gift is cleared away once the gift has c
   put(`capsule/due/${new Date(now - 2 * DAY).toISOString().slice(0, 10)}/${"A".repeat(32)}.json`, { files: ["music/library/kesariya", "music/library.json"] });
   await tidy(now);
   assert.equal(bucket.keys("music/").length, 2);
+});
+
+test("the daily clearing out leaves a sealed gift's song alone until the gift has closed", async () => {
+  const day = new Date(now + 5 * DAY).toISOString().slice(0, 10);
+  const { token } = await send({ music: MINE, song: file("tagged.mp3"), capsule: { date: day, time: "12:00", zone: "UTC" } });
+  const [key] = bucket.keys("music/gift/");
+  const { expiresAt } = JSON.parse(String(bucket.kept.get(`capsule/gift/${token}.json`)!.bytes));
+  const ends = Date.parse(expiresAt);
+  let open = 0;
+  for (let i = 0; now + DAY < ends; i++) {
+    later(DAY);
+    assert.equal((await tidy(now)).failed, 0);
+    assert.ok(bucket.kept.has(key), `there on day ${i + 1}`);
+    if ((await music(token)).status === 200) open++;
+  }
+  assert.ok(open > 25, `open on ${open} days`);
+  later(3 * DAY);
+  await tidy(now);
+  assert.deepEqual([bucket.keys("music/"), bucket.keys("capsule/")], [[], []]);
 });
 
 test("a gift from before there were songs has none, and one spoiled has none", async () => {

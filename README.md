@@ -309,7 +309,8 @@ never plays by itself.
 
 **A song**, on a record player, that begins as the letter opens. That is a press, so most
 browsers allow it; one that does not is asked once, and a card waits to be pressed instead. A
-voice stops the song, and the song does not come back by itself. More under
+voice stops the song, and the song does not come back by itself. If the gift is taken back or runs
+out while it plays, it stops within ten seconds. More under
 [The songs](#the-songs).
 
 **A day to wait for.** The sender chooses a date, a time and a place; the server works out
@@ -392,7 +393,8 @@ There are three kinds, and the catalogue is [`catalogue.ts`](src/lib/music/catal
 
 **Three of the site's own**, in `public/music`. They were composed for it, in code:
 `production/music/originals.py` is the score and the instruments, and makes the files again.
-They may be played, and may be put in the video.
+They may be played, and may be put in the video. Where they come from is written down in
+[`production/music/README.md`](production/music/README.md).
 
 **Twenty from films, by name only.** Those recordings belong to their labels. The site has no
 copy of them, links to none, and says on each one that it cannot be played. The pictures on them
@@ -412,9 +414,26 @@ recording; without it the song is never offered for the video. An entry with no 
 `reference` counts for nothing. The site cannot tell whether what you write there is so.
 
 **One from the sender's device**: MP3, M4A, Ogg or WebM, up to 90 seconds and 2.5 MB. It is
-opened and played on the device, and sent only with the gift, once the sender has said that it is
+opened and played on the device. The sound is taken out of it and what else was in there, such as a
+buyer's name or a picture, is not sent; a file that cannot be gone through to the end is refused. It is sent only with the gift, once the sender has said that it is
 theirs to share. That is their word and not a licence, so it is never put in the video. Not every
 phone plays Ogg and WebM, and the sender is told so.
+
+### Taking a release back
+
+1. In Vercel, open the project's deployments, choose the last good one and press **Instant
+   Rollback**. It takes seconds and rebuilds nothing. On the Hobby plan that can only be the one
+   before the current one, so do it before releasing anything else. Vercel then stops putting new pushes live by
+   itself until a deployment is promoted again.
+2. Then undo it in the code, so that the next push does not bring it back: `git revert <commit>`,
+   and push that. Never force a push.
+3. The bucket and the settings need no change either way.
+
+Going back to before there were songs: gifts made since still open, with their photograph, voice,
+letter and day, and without music. The older daily clearing out does not know about `music/gift/`,
+so songs whose gifts close in the meantime stay there, private, with nothing pointing at them. If
+you stay on the older version, delete what is left under `music/gift/` once the last gift made with
+a song has closed. Never delete `music/library/`.
 
 ### What this deliberately is not
 

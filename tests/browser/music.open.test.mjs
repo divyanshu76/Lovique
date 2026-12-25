@@ -170,7 +170,30 @@ test("a file sent with the gift is behind its passcode, and is gone when the gif
   assert.equal(await her.page.locator(".tt .vinyl-label img").count(), 0, "the picture in the file was not sent");
   assert.equal((await gift.withdraw()).status, 200);
   assert.equal((await fetch(`${gift.api}/music`)).status, 404);
+  // All of it had arrived by now, and it stops all the same.
+  await her.page.waitForFunction(() => window.__heard.playing().length === 0, null, { timeout: 14000 });
+  await her.page.getByText("The song is no longer here.").waitFor();
   assert.equal(site.bucket.keys("music/gift/").length >= 1, true, "the other one's is still there");
+});
+
+test("the song stops when the gift is taken back or runs out, and cannot be started again", async () => {
+  const [one, two] = [await send(), await send()];
+  const [her, him] = [await given(one, DESKTOP), await given(two, DESKTOP)];
+  for (const { page } of [her, him]) {
+    await toLetter(page);
+    await at(page, "playing");
+  }
+  // One of the site's own is a file that anyone may fetch, and still it stops.
+  await one.withdraw();
+  await at(her.page, "trouble");
+  assert.deepEqual(await playing(her.page), []);
+  await her.page.locator(".melody-mark").click();
+  await her.page.waitForTimeout(700);
+  assert.deepEqual(await playing(her.page), []);
+  assert.equal((await playing(him.page)).length, 1, "nobody else's does");
+  site.later(21);
+  await at(him.page, "trouble");
+  assert.deepEqual(await playing(him.page), []);
 });
 
 test("with no song there is no player, and with less motion nothing turns", async () => {

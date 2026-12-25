@@ -35,7 +35,8 @@ const samples = async (file) => {
 };
 const loud = (x, from, to) => Math.sqrt(x.slice(from * RATE, to * RATE).reduce((s, v) => s + v * v, 0) / ((to - from) * RATE));
 
-test("with the song in it, and without it when asked", async (t) => {
+/** Every one of the site's own, since each is offered. The first is also tried without. */
+for (const [id, name] of [["first-rain", "First Rain"], ["moonlight-folded", "Moonlight, Folded"], ["the-long-way-to-you", "The Long Way to You"]]) test(`with ${name} in it`, async (t) => {
   const ctx = await chrome.newContext({ ...DESKTOP, acceptDownloads: true });
   t.after(() => ctx.close());
   const page = await ctx.newPage();
@@ -49,21 +50,22 @@ test("with the song in it, and without it when asked", async (t) => {
   await wrap(page, site.base, await uniquePhoto(chrome, 7));
   await page.getByRole("switch", { name: "A Song for the Two of You" }).click();
   await page.getByRole("button", { name: "Choose a love song" }).click();
-  await page.getByRole("button", { name: /First Rain/ }).click();
+  await page.getByRole("button", { name: new RegExp(name) }).click();
   await page.getByRole("button", { name: "Use this song" }).click();
 
   // Left out: nothing that could make a sound is so much as opened.
   const include = page.getByLabel(/Include the soundtrack/);
-  await include.uncheck();
-  await page.getByRole("button", { name: "Download video" }).click();
-  await page.getByText(/[1-9]%/).waitFor({ timeout: 20_000 });
-  assert.equal(await page.evaluate(() => window.__ears.length), 0);
-  await page.getByRole("button", { name: "Stop", exact: true }).click();
-
-  await include.check();
+  if (id === "first-rain") {
+    await include.uncheck();
+    await page.getByRole("button", { name: "Download video" }).click();
+    await page.getByText(/[1-9]%/).waitFor({ timeout: 20_000 });
+    assert.equal(await page.evaluate(() => window.__ears.length), 0);
+    await page.getByRole("button", { name: "Stop", exact: true }).click();
+    await include.check();
+  }
   const downloading = page.waitForEvent("download", { timeout: 90_000 });
   await page.getByRole("button", { name: "Download video" }).click();
-  const file = path.join(dir, "song.mp4");
+  const file = path.join(dir, `${id}.mp4`);
   await (await downloading).saveAs(file);
   assert.deepEqual(wrong, []);
   await page.waitForFunction(() => window.__ears.every((c) => c.state === "closed"));
@@ -77,7 +79,7 @@ test("with the song in it, and without it when asked", async (t) => {
   assert.equal(kinds[1], "video h264");
   assert.ok(Math.abs(format.duration - SECONDS) < 0.8, `lasts ${format.duration}`);
 
-  const [film, song] = await Promise.all([samples(file), samples(path.join(ROOT, "public/music/first-rain.m4a"))]);
+  const [film, song] = await Promise.all([samples(file), samples(path.join(ROOT, `public/music/${id}.m4a`))]);
   const peak = film.reduce((m, v) => Math.max(m, Math.abs(v)), 0);
   assert.ok(peak < 0.95 && peak > 0.1, `the loudest of it is ${peak}`);
   assert.ok(loud(film, SECONDS - 0.4, SECONDS - 0.1) < loud(film, 25, 33) * 0.35, "it has gone by the end");
@@ -103,4 +105,30 @@ test("with the song in it, and without it when asked", async (t) => {
   t.diagnostic(`peak ${peak.toFixed(2)}, alike ${best.score.toFixed(3)}, ${(out * 1000).toFixed(0)} ms from the picture, which moves at ${moves} s`);
   assert.ok(best.score > 0.9, `only ${best.score} alike`);
   assert.ok(Math.abs(out) < 0.1, `${out} s out`);
+});
+
+test("a file of the sender's own is never in it, whatever they say about it", async (t) => {
+  const ctx = await chrome.newContext({ ...DESKTOP, acceptDownloads: true });
+  t.after(() => ctx.close());
+  const page = await ctx.newPage();
+  await page.addInitScript(() => {
+    const Real = window.AudioContext;
+    window.__ears = [];
+    window.AudioContext = class extends Real { constructor(...a) { super(...a); window.__ears.push(this); } };
+  });
+  await wrap(page, site.base, await uniquePhoto(chrome, 8));
+  await page.getByRole("switch", { name: "A Song for the Two of You" }).click();
+  await page.getByRole("button", { name: "Choose a love song" }).click();
+  await page.locator('dialog input[type="file"]').setInputFiles(path.join(ROOT, "tests/audio/tagged.mp3"));
+  await page.getByLabel(/I made this recording/).check();
+  await page.getByRole("button", { name: "Use this song" }).click();
+  assert.equal(await page.getByLabel(/Include the soundtrack/).count(), 0, "it is not offered");
+  await page.getByText(/The video will be silent/).waitFor();
+  const downloading = page.waitForEvent("download", { timeout: 90_000 });
+  await page.getByRole("button", { name: "Download video" }).click();
+  const file = path.join(dir, "own.mp4");
+  await (await downloading).saveAs(file);
+  const { stdout } = await run("ffprobe", ["-v", "error", "-show_entries", "stream=codec_type", "-of", "csv=p=0", file]);
+  assert.equal(String(stdout).trim(), "video");
+  assert.equal(await page.evaluate(() => window.__ears.length), 0);
 });

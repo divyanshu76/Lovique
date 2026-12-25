@@ -37,6 +37,7 @@ export class Sound<S extends SoundState = SoundState> implements Speaker {
   protected state: S;
   protected audio: HTMLAudioElement | null = null;
   private heard = new Set<() => void>();
+  private over = false;
 
   constructor(private src: string, first: S, private noun: string) {
     this.state = first;
@@ -73,6 +74,7 @@ export class Sound<S extends SoundState = SoundState> implements Speaker {
 
   /** `unasked` when no one pressed play: then being refused is not a fault. */
   protected play(unasked = false) {
+    if (this.over) return;
     takeFloor(this);
     // Told to load and play inside the press itself. Safari counts the sound as
     // asked for only if nothing was waited for in between.
@@ -136,6 +138,13 @@ export class Sound<S extends SoundState = SoundState> implements Speaker {
     audio.removeAttribute("src");
     audio.load();
   }
+
+  /** The gift it came in has closed. What had already arrived is let go of too. */
+  end = () => {
+    this.over = true;
+    this.reset();
+    this.put({ at: "trouble", trouble: `The ${this.noun} is no longer here.` });
+  };
 
   /** Quiet, and back to the beginning. It can be played again after. */
   reset = () => {
