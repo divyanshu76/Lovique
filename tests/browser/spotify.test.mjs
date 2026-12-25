@@ -244,7 +244,12 @@ test("when Spotify cannot be reached, or the browser will not let it begin, that
   await at(page, "trouble");
   await page.getByText("Spotify did not answer.").waitFor();
   assert.equal((await deck(page)).arm, "rest");
-  spot.down = false;
+  // Half of it comes, which is no better, and does not stand in the way of the next try.
+  Object.assign(spot, { down: false, half: true });
+  await by(page, "button", "Play").click();
+  await at(page, "loading");
+  await at(page, "trouble");
+  spot.half = false;
   await by(page, "button", "Play").click();
   await at(page, "playing");
   // Held back: it is never said to play, and pressing the card itself still starts it.
@@ -254,6 +259,16 @@ test("when Spotify cannot be reached, or the browser will not let it begin, that
   await at(page, "blocked");
   await page.getByText("Press play on the Spotify card.").waitFor();
   await page.evaluate(() => window.__spot.made.at(-1).press());
+  await at(page, "playing");
+  await ctx.close();
+});
+
+test("a slow line is waited for", async () => {
+  const { page, ctx } = await atShelf(DESKTOP, {}, { slow: 18000 });
+  await card(page, "Khat").click();
+  await at(page, "loading");
+  await page.waitForTimeout(16500);
+  await at(page, "loading");
   await at(page, "playing");
   await ctx.close();
 });

@@ -28,7 +28,7 @@ interface Controller {
 interface Api {
   createController(place: HTMLElement, how: { uri: string; width: string; height: number }, made: (c: Controller) => void): void;
 }
-type Page = Window & { onSpotifyIframeApiReady?: (api: Api) => void };
+type Page = Window & { onSpotifyIframeApiReady?: (api: Api) => void; SpotifyIframeConfig?: unknown };
 
 const SCRIPT = "https://open.spotify.com/embed/iframe-api/v1";
 /** The smallest that Spotify makes it. */
@@ -37,23 +37,44 @@ const TALL = 80;
 const SETTLES = 900;
 /** With no sound by then, it is waiting for something. */
 const WAITS = 8000;
-const ANSWERS = 15_000;
+/**
+ * How long there is for it to come. It is three things, one after another, and on a slow line each can take ten
+ * seconds. When there is no line at all the browser says so at once, and nobody waits for this.
+ */
+const ANSWERS = 45_000;
+/** The first script fetches a second from here, under this name. */
+const SECOND = { from: "https://embed-cdn.spotifycdn.com", id: "spotify-iframeapi-script" };
 
 let api: Api | null = null;
 let asked: Promise<Api> | null = null;
 function answer(): Promise<Api> {
   if (api) return Promise.resolve(api);
-  asked ??= new Promise<Api>((done, no) => {
+  if (asked) return asked;
+  const lost = (e: Event) => (e.target as Element | null)?.id === SECOND.id && no(new Error("second"));
+  let no: (why: Error) => void = () => {}, late = 0;
+  asked = new Promise<Api>((done, fails) => {
+    no = fails;
     (window as Page).onSpotifyIframeApiReady = (it) => done((api = it));
+    const soon = document.createElement("link");
+    soon.rel = "preconnect";
+    soon.href = SECOND.from;
+    document.head.append(soon);
+    document.addEventListener("error", lost, true);
     const script = document.createElement("script");
     script.src = SCRIPT;
     script.async = true;
     script.onerror = () => { script.remove(); no(new Error("script")); };
     document.head.append(script);
-    window.setTimeout(() => no(new Error("late")), ANSWERS);
+    late = window.setTimeout(() => no(new Error("late")), ANSWERS);
   }).catch((err) => {
-    asked = null; // so that pressing play again asks again
+    // So that pressing play again asks again. Its script does nothing if it finds that it was there before.
+    asked = null;
+    document.getElementById(SECOND.id)?.remove();
+    delete (window as Page).SpotifyIframeConfig;
     throw err;
+  }).finally(() => {
+    window.clearTimeout(late);
+    document.removeEventListener("error", lost, true);
   });
   return asked;
 }
@@ -79,6 +100,8 @@ export class SpotifyTape extends EventTarget implements Tape {
   /** Whether it has played since it was put there, or last ran out. */
   private begun = false;
   private told = 0;
+  /** When it last said that it was fetching. Until it is done with that, it is not the browser that holds it back. */
+  private fetching = 0;
   private said = { seconds: 0, at: 0 };
   /** The last that was heard of it, for telling a pause from a pause that is over. */
   private halted = true;
@@ -191,6 +214,7 @@ export class SpotifyTape extends EventTarget implements Tape {
       return;
     }
     if (isBuffering || !duration) {
+      this.fetching = now;
       if (this.wants && this.heard) {
         this.said = { seconds: this.currentTime, at: now };
         this.heard = false;
@@ -221,7 +245,7 @@ export class SpotifyTape extends EventTarget implements Tape {
       // Told only when something changes, it does not always say that the end has come.
       if (now - this.said.at > 1500 && this.currentTime >= this.length - 0.05) this.finish();
       else this.tell("timeupdate");
-    } else if (this.wants && this.waiting && now - this.told > WAITS) {
+    } else if (this.wants && this.waiting && now - Math.max(this.told, this.fetching) > WAITS) {
       // The browser will not let a page start it, most likely. Pressing the card still does.
       this.waiting.no(named("NotAllowedError"));
       this.waiting = null;
