@@ -186,9 +186,10 @@ test("the record turns, the needle follows the music, and every control does wha
   assert.equal(await page.evaluate(() => window.__heard.now().volume), 0.4);
   assert.equal((await playing(page)).length, 1, "one at a time");
   await by(page, "button", "The song before").click();
+  await by(page, "button", "The song before").click();
   await at(page, "playing");
-  assert.equal(await page.locator(".tt-title").textContent(), "Jo Tum Mere Ho");
-  assert.deepEqual(await playing(page), ["/api/music/jo-tum-mere-ho"]);
+  assert.equal(await page.locator(".tt-title").textContent(), "Gehra Hua");
+  assert.deepEqual(await playing(page), ["/api/music/gehra-hua"]);
   await page.keyboard.press("Escape");
   await page.waitForTimeout(200);
   assert.deepEqual(await playing(page), [], "and shutting the window is silence");
