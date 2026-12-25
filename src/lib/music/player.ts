@@ -9,27 +9,31 @@
  * doing and from nothing else, so there is one clock and not two. Pressing play
  * sends the arm across at once, and the first note comes as it lands.
  */
-import { QUIET, Sound, leaveFloor, type SoundState } from "@/lib/audio/sound";
+import { QUIET, Sound, leaveFloor, takeFloor, type SoundState, type Tape } from "@/lib/audio/sound";
+import type { Soundtrack } from "./song";
+import { SpotifyTape, songAddress } from "./spotify";
 import { RESTING, TAKES, armAngle, reachOf, swung, type Arm } from "./tonearm";
 
 export interface MusicState extends SoundState {
   on: boolean;
   muted: boolean;
   volume: number;
+  /** How long it is, in seconds, and 0 where that is not known yet. */
+  long: number;
 }
 
 export class MusicSound extends Sound<MusicState> {
   private cutShort = false;
-  private notNow = false;
+  protected notNow = false;
   private move: { from: Arm; to: "rest" | "groove"; began: number; takes: number } = { from: RESTING, to: "rest", began: 0, takes: 0 };
   /** How many record players show it. With none, there is no needle to wait for. */
   private decks = 0;
   private still = false;
 
   /** `like` is the player this one takes the place of, whose switch, volume and arm it keeps. */
-  constructor(src: string | (() => string), private length: number, like?: MusicSound) {
+  constructor(src: string | (() => string), protected length: number, like?: MusicSound) {
     const { on, muted, volume } = like?.now() ?? { on: true, muted: false, volume: 0.9 };
-    super(src, { ...QUIET, on, muted, volume }, "song");
+    super(src, { ...QUIET, on, muted, volume, long: length }, "song");
     if (!like) return;
     this.still = like.still;
     this.send("rest", like.arm());
@@ -50,7 +54,7 @@ export class MusicSound extends Sound<MusicState> {
     if (to === "rest") return RESTING;
     // While it plays, the sound itself is asked: what was last said of it is a quarter of a second old.
     const seconds = state.at === "playing" && this.audio ? this.audio.currentTime : state.seconds;
-    return { angle: armAngle(seconds / this.length), down: 1 };
+    return { angle: armAngle(this.length ? seconds / this.length : 0), down: 1 };
   }
   private armIn(state: MusicState, now = performance.now()): Arm {
     const { from, to, began, takes } = this.move;
@@ -110,11 +114,15 @@ export class MusicSound extends Sound<MusicState> {
 
   protected make() {
     const audio = super.make();
-    audio.volume = this.state.volume;
-    audio.muted = this.state.muted;
+    this.settle(audio);
     // The needle goes back to its rest, and the song to its beginning.
     audio.addEventListener("ended", () => audio === this.audio && this.say({ seconds: 0 }));
     return audio;
+  }
+
+  protected settle(audio: Tape) {
+    audio.volume = this.state.volume;
+    audio.muted = this.state.muted;
   }
 
   power = (on: boolean) => {
@@ -152,6 +160,78 @@ export class MusicSound extends Sound<MusicState> {
     this.audio.currentTime = to;
   };
 }
+
+/**
+ * A song that Spotify plays, on a card of its own that is always in sight.
+ *
+ * The record, the arm and the keys are the same, and follow what Spotify's
+ * player says of itself. Two things differ. It never begins by itself, since
+ * until somebody asks for it Spotify is not to be told that anybody is here.
+ * And the first note does not wait for the needle: that is for Spotify to say.
+ */
+export class SpotifySound extends MusicSound {
+  private place: HTMLElement | null = null;
+
+  constructor(readonly song: string, like?: MusicSound) {
+    super(songAddress(song), 0, like);
+  }
+
+  /** Where the card is to be seen, for as long as that is there. */
+  seat = (place: HTMLElement) => {
+    this.place = place;
+    (this.audio as SpotifyTape | null)?.show();
+    return () => {
+      if (this.place === place) this.place = null;
+    };
+  };
+  /** Whether there is a card to be seen. */
+  get out() {
+    return this.audio !== null;
+  }
+
+  protected tape() {
+    const tape = new SpotifyTape(this.song, () => this.place);
+    tape.addEventListener("playing", () => {
+      if (tape !== this.audio) return;
+      if (tape.length !== this.length) this.say({ long: (this.length = tape.length), at: this.state.at });
+      if (this.going) return;
+      // Pressed on the card itself: then it is what is speaking, and it is on.
+      takeFloor(this);
+      this.notNow = false;
+      if (!this.state.on) this.say({ on: true });
+    });
+    return tape;
+  }
+  /** Its loudness is Spotify's own, and is set on the device. */
+  protected settle() {}
+  protected letGo(tape: Tape) {
+    (tape as SpotifyTape).eject();
+  }
+  protected lead() {
+    return 0;
+  }
+
+  begin = () => {
+    if (this.state.at === "idle" && !this.notNow && this.state.on) this.say({ at: "blocked" });
+  };
+
+  /** Stopped, and the card put away until it is asked for again. */
+  away = () => {
+    this.notNow = true;
+    this.reset();
+  };
+
+  protected async wrong(name: string) {
+    if (this.state.at === "trouble") return;
+    leaveFloor(this);
+    if (name === "NotAllowedError") return this.say({ at: "blocked", trouble: "Your browser is waiting for you. Press play on the Spotify card." });
+    this.say({ at: "trouble", trouble: (this.audio as SpotifyTape | null)?.fault ?? "Spotify could not play this song. Press play to try again." });
+  }
+}
+
+/** The right player for a song, whoever it is that plays it. */
+export const soundOf = ({ src, seconds, spotify }: Pick<Soundtrack, "src" | "seconds" | "spotify">): MusicSound =>
+  spotify ? new SpotifySound(spotify) : new MusicSound(src, seconds);
 
 /** An iPhone's volume belongs to its buttons, and a page's slider does nothing. */
 let settable: boolean | undefined;

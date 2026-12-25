@@ -119,7 +119,8 @@ export async function hostGift(opts: HostOptions, onProgress: (part: number) => 
   }
   if (music.on && music.song) {
     const { from, id, track, clip, blob } = music.song;
-    if (from === "library") body.set("music", JSON.stringify({ track: id, ...clip }));
+    if (from === "spotify") body.set("music", JSON.stringify({ track: id, provider: from }));
+    else if (from === "library") body.set("music", JSON.stringify({ track: id, ...clip }));
     else if (blob) {
       if (blob.size > MUSIC.bytes) throw new Error("That song is too large to send. Choose a shorter part of it.");
       body.set("music", JSON.stringify({ title: track.title, mine: music.mine, seconds: Number(track.seconds.toFixed(2)) }));

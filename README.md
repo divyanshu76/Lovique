@@ -309,7 +309,7 @@ never plays by itself.
 
 **A song**, on a record player, that begins as the letter opens. That is a press, so most
 browsers allow it; one that does not is asked once, and a card waits to be pressed instead. A
-voice stops the song, and the song does not come back by itself. If the gift is taken back or runs
+voice stops the song, and the song does not come back by itself. A song that Spotify plays always waits to be pressed. If the gift is taken back or runs
 out while it plays, it stops within ten seconds. More under
 [The songs](#the-songs).
 
@@ -338,7 +338,8 @@ Where a gift is in its life is worked out on every request and never stored:
 | the photograph | `p/<random>` in a private bucket | nobody directly; only through a route that re-checks the token, the expiry and the passcode on every request |
 | the voice | `p/voice/<random>` | the same |
 | the part chosen of a song from the sender's device | `music/gift/<random>` | the same. The rest of the song, and what was written inside the file, are never sent |
-| one of the eleven songs, once there is leave to play it | `songs/<id>/` in a second private bucket, which the site can only read | up to 60 seconds at a time, anyone in the countries it covers, while the agreement lasts. The whole of it and the agreement, nobody |
+| one of the eleven songs, played by Spotify | nowhere here. The record has its name and Spotify's number for it | Spotify plays it to whoever presses play |
+| one of the eleven songs, once there is leave to play it from here | `songs/<id>/` in a second private bucket, which the site can only read | up to 60 seconds at a time, anyone in the countries it covers, while the agreement lasts. The whole of it and the agreement, nobody |
 | the record | `g/<token>.json` | nobody directly; hashes only, never a passcode or a manage key. The letter and the hidden message are in it as they were written |
 | photograph, voice and record, if it is sealed | `capsule/photo`, `capsule/voice`, `capsule/gift` | the same, and not before the day |
 | what to look at, and when | `capsule/due/<day>/<token>.json` | nobody |
@@ -389,15 +390,32 @@ date, renew it before then.
 
 ### The songs
 
-There are eleven, in [`catalogue.ts`](src/lib/music/catalogue.ts), and one that the sender brings. Of
-either, the sender chooses a part, up to 60 seconds from anywhere in it and 30 to begin with, on a picture of the
-whole song. Where it begins and how long it is are kept with the gift, and that part is all that is ever sent to
-anybody.
+There are eleven, in [`catalogue.ts`](src/lib/music/catalogue.ts), and one that the sender brings.
 
-**The eleven are listed, and none of them plays.** The recordings belong to their labels, and nobody has given
-leave. The site has no copy of them, links to none, and says on each one that it cannot be played. The
-covers were drawn for it, in code ([`production/music/covers`](production/music/covers)), and copy nobody's
-artwork. If you are given leave to use one:
+**Spotify plays the eleven**, on Spotify's own small card, which has no video. The recordings belong to their
+labels, so the site has no copy of them: Spotify does, and pays whoever they belong to. The record, the needle and
+the keys are LOVIQUE's, and do only what Spotify's player reports of itself
+([`spotify.ts`](src/lib/music/spotify.ts)). What comes with that:
+
+- Somebody who is not signed in to Spotify hears the preview that Spotify chose, up to half a minute. Somebody
+  who is may hear the whole song. The part cannot be chosen, and the volume is the device's.
+- The card has to be in sight, as Spotify makes it, with nothing over it. That is a condition of
+  [its terms](https://developer.spotify.com/personal/documentation/embeds/terms), so do not hide it, crop it or
+  restyle it. The same terms do not allow it for commercial purposes: ask Spotify before charging for a gift.
+- Nothing is loaded from Spotify before somebody presses play, and then it is not told the gift's address.
+  What visitors have to be told is at `/privacy`.
+- `npm run songs:check` asks whether Spotify still has each of them.
+
+YouTube was tried as well. It plays the whole song, but only with its video on the screen, and its rules do not
+allow the sound without the picture.
+
+The covers were drawn for the site, in code ([`production/music/covers`](production/music/covers)), and copy
+nobody's artwork.
+
+**From the site's own library.** If you are given leave to use a recording, it is offered first, and Spotify
+second. Of such a song, as of one from the device, the sender chooses a part, up to 60 seconds from anywhere in it
+and 30 to begin with, on a picture of the whole song. Where it begins and how long it is are kept with the gift, and
+that part is all that is ever sent to anybody. To put one there:
 
 1. `npm run song -- import <id> <file>` makes the copy that is played, from the label's WAV. The WAV is only read.
 2. Write what was agreed in `licensed/<id>/song.json`, which git ignores.
@@ -563,6 +581,9 @@ uploaded to a WebGL texture. None of that touches a network, and there are no an
 If the sender hosts the gift, a re-encoded copy of the photograph without its EXIF goes to
 private storage. That is the only way it ever leaves, and the editor says so beside the
 button.
+
+What visitors are told of all this is at [`/privacy`](src/app/privacy/page.tsx), which every page links to.
+Keep it true when something changes.
 
 ## Keeping it as a video
 

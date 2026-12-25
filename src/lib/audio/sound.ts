@@ -14,6 +14,18 @@ export interface SoundState {
 }
 export const QUIET: SoundState = { at: "idle", seconds: 0, trouble: null };
 
+/** What a sound is played from: the browser's own player, or one that can be asked the same things. */
+export interface Tape extends EventTarget {
+  play(): Promise<void>;
+  pause(): void;
+  currentTime: number;
+  volume: number;
+  muted: boolean;
+  readonly paused: boolean;
+  readonly ended: boolean;
+  readonly readyState: number;
+}
+
 /* Whoever is speaking has the floor, and starting to is asking the last one to
    stop. Finishing gives it back to nobody: what was interrupted stays quiet
    until somebody wants it again. */
@@ -35,7 +47,7 @@ export const clearFloor = () => {
 
 export class Sound<S extends SoundState = SoundState> implements Speaker {
   protected state: S;
-  protected audio: HTMLAudioElement | null = null;
+  protected audio: Tape | null = null;
   private heard = new Set<() => void>();
   private over = false;
   /** Counting down to the first note, for one that is being held back. */
@@ -129,7 +141,7 @@ export class Sound<S extends SoundState = SoundState> implements Speaker {
     }, wait);
   }
 
-  private start(audio: HTMLAudioElement, unasked: boolean) {
+  private start(audio: Tape, unasked: boolean) {
     this.asked = true;
     const begun = () => {
       if (audio === this.audio && !audio.paused && audio.readyState >= 3 && this.state.at === "loading") this.put({ at: "playing" });
@@ -144,10 +156,21 @@ export class Sound<S extends SoundState = SoundState> implements Speaker {
     });
   }
 
-  protected make(): HTMLAudioElement {
+  protected tape(): Tape {
     const audio = new Audio();
     audio.preload = "none";
     audio.src = this.from;
+    return audio;
+  }
+  protected letGo(audio: Tape) {
+    audio.pause();
+    if (!(audio instanceof HTMLMediaElement)) return;
+    audio.removeAttribute("src");
+    audio.load();
+  }
+
+  protected make(): Tape {
+    const audio = this.tape();
     const on = (type: string, fn: () => void) => audio.addEventListener(type, () => audio === this.audio && fn());
     // The browser tells of things a moment after they were so. What is believed
     // is how the element stands now, and never a pause or a start since undone.
@@ -164,7 +187,7 @@ export class Sound<S extends SoundState = SoundState> implements Speaker {
   }
 
   /** The player only knows that it failed. Whether it was the road or the file is worth telling apart. */
-  private async wrong(name: string) {
+  protected async wrong(name: string) {
     if (this.state.at === "trouble") return;
     const audio = this.audio;
     this.uncue();
@@ -189,10 +212,7 @@ export class Sound<S extends SoundState = SoundState> implements Speaker {
     this.uncue();
     this.audio = null;
     this.asked = false;
-    if (!audio) return;
-    audio.pause();
-    audio.removeAttribute("src");
-    audio.load();
+    if (audio) this.letGo(audio);
   }
 
   /** The gift it came in has closed. What had already arrived is let go of too. */

@@ -19,7 +19,8 @@ export async function GET(req: Request, ctx: { params: Promise<{ token: string }
   const record = await openGift(req, token, { what: "music", perMinute: 240 });
   if (record instanceof NextResponse) return record;
   const { music } = record;
-  if (!music) return refuse(404);
+  // Spotify plays its own, and there is nothing of it here.
+  if (!music || music.kind === "spotify") return refuse(404);
   if (music.kind !== "own") {
     const sound = await licensedPart(music.id, music.start, music.length, placeOf(req.headers));
     return sound ? sendSound(req, sound.bytes, sound.type) : refuse(404);

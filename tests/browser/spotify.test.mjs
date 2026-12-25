@@ -1,0 +1,297 @@
+/**
+ * A song that Spotify plays, for whoever chooses it and for whoever is given it.
+ *
+ * Run with `npm run test:music`, after `npm run build`. Spotify itself is a
+ * stand-in here; `npm run songs:check` asks the real one what it has.
+ */
+import { after, afterEach, before, test } from "node:test";
+import assert from "node:assert/strict";
+import { DESKTOP, PHONE, license, openChrome, openSite, uniquePhoto, wrap } from "./harness.mjs";
+import { WIDTHS, byThrees, crowd, crowded, deck, keep, listening, overflow, playing, sound } from "./people.mjs";
+import { cards, spotify, uncovered } from "./spotify.mjs";
+
+let site, chrome, photo;
+const { visitor, leave } = crowd(() => chrome);
+before(async () => {
+  [site, chrome] = await Promise.all([openSite(), openChrome()]);
+  photo = await uniquePhoto(chrome);
+});
+after(async () => {
+  await chrome?.close();
+  await site?.close();
+});
+let minutes = 0;
+afterEach(async () => {
+  site.bucket.songs.clear();
+  site.later((minutes += 1));
+  await leave();
+});
+
+const KHAT = "3gixnmepHSsyAuho34rprN";
+const MOVING = { reducedMotion: "no-preference" };
+const by = (page, role, name) => page.getByRole(role, { name, exact: typeof name === "string" });
+const at = (page, state) => page.waitForFunction((s) => (document.querySelector(".tt") ?? document.querySelector(".gift-music"))?.dataset.at === s, state, { timeout: 15000 });
+const shows = (page, state) => page.locator(`.gift-music[data-at="${state}"]`).waitFor({ timeout: 15000 });
+
+async function atShelf(shape, more, how) {
+  const v = await visitor(shape, more);
+  const spot = await spotify(v.ctx, how);
+  await v.ctx.addInitScript(listening);
+  await wrap(v.page, site.base, photo);
+  await by(v.page, "switch", "A Song for the Two of You").click();
+  await by(v.page, "button", "Choose a love song").click();
+  await v.page.locator('.song[data-can="true"]').last().waitFor();
+  return { ...v, spot };
+}
+const card = (page, title) => page.locator(".song", { hasText: title }).locator(".song-card");
+
+let n = 0;
+async function send({ voice, capsule, passcode } = {}) {
+  const body = new FormData();
+  body.set("photo", new Blob([photo.buffer]), "photo.png");
+  body.set("gift", JSON.stringify({ recipient: "Mira", sender: "Dev", letterMessage: "You are the best part." }));
+  body.set("music", JSON.stringify({ track: "khat", provider: "spotify" }));
+  if (voice) body.set("voice", new Blob([sound("whole.mp4")]), "voice");
+  if (capsule) body.set("capsule", JSON.stringify(capsule));
+  if (passcode) body.set("passcode", passcode);
+  const res = await fetch(`${site.base}/api/gift`, { method: "POST", body, headers: { "x-forwarded-for": `10.9.0.${++n}` } });
+  assert.equal(res.status, 201, await res.clone().text());
+  const sent = await res.json();
+  return { ...sent, link: `${site.base}/gift/${sent.token}`, withdraw: () => fetch(`${site.base}/api/gift/${sent.token}`, { method: "DELETE", headers: { "x-manage-key": sent.manageKey } }) };
+}
+async function given(gift, shape = PHONE, { more, ...how } = {}) {
+  const v = await visitor(shape, more);
+  const spot = await spotify(v.ctx, how);
+  await v.ctx.addInitScript(listening);
+  await v.page.goto(gift.link);
+  return { ...v, spot };
+}
+const toLetter = (page) => by(page, "button", "Tap to open your letter").click();
+const toPortrait = async (page) => {
+  await by(page, "button", "Turn to your portrait").click({ timeout: 20000 });
+  await page.waitForFunction(() => document.querySelector(".gift")?.dataset.phase === "portrait", null, { timeout: 20000 });
+};
+
+test("nothing is asked of Spotify until a song is, and then the record does what Spotify's player says", async () => {
+  const { page, spot, wrong } = await atShelf(DESKTOP, MOVING);
+  await page.waitForTimeout(400);
+  assert.equal(spot.length, 0);
+  await card(page, "Khat").click();
+  // On its way it is not yet playing, and the record stands.
+  await at(page, "loading");
+  assert.equal((await deck(page)).time, "0:00");
+  await at(page, "playing");
+  assert.deepEqual((await cards(page)).map((c) => [c.song, c.on, c.calls]), [[KHAT, true, ["play"]]]);
+  assert.equal(await uncovered(page), "");
+  assert.equal(await page.locator("dialog video, dialog iframe:not(.spot-seat iframe)").count(), 0);
+  const [one] = [await deck(page), await page.waitForTimeout(500)], two = await deck(page);
+  assert.notEqual(Math.round(one.turned), Math.round(two.turned), "it goes round");
+  assert.equal(two.arm, "down");
+  assert.equal(await page.locator(".tt-time").last().textContent(), "0:12", "as long as Spotify says");
+  assert.equal(await page.getByRole("slider", { name: "Volume" }).count(), 0, "and as loud as Spotify has it");
+  assert.equal(await page.locator(".clip").count(), 0);
+  keep("spotify-dialog", await page.screenshot());
+
+  await by(page, "button", "Pause").click();
+  await at(page, "paused");
+  const still = await deck(page);
+  await page.waitForTimeout(500);
+  assert.deepEqual([(await deck(page)).turned, (await cards(page))[0].on], [still.turned, false]);
+  // On Spotify's own card it can be started and stopped as well, and the record goes along.
+  await page.waitForTimeout(600);
+  await page.evaluate(() => window.__spot.made[0].press());
+  await at(page, "playing");
+  await page.waitForTimeout(1100);
+  await page.evaluate(() => window.__spot.made[0].halt());
+  await at(page, "paused");
+  await by(page, "button", "Play").click();
+  await at(page, "playing");
+
+  // To another place, and so to the end by itself.
+  await page.getByRole("slider", { name: "Where in the song", exact: true }).fill("10");
+  assert.ok((await cards(page))[0].calls.includes("seek 10"));
+  await at(page, "ended");
+  await page.waitForTimeout(1000);
+  assert.deepEqual([(await deck(page)).arm, (await deck(page)).time], ["rest", "0:00"]);
+  await by(page, "button", "Play").click();
+  await at(page, "playing");
+  await by(page, "button", "Stop").click();
+  await at(page, "idle");
+  await page.waitForTimeout(700);
+  assert.deepEqual([(await cards(page))[0].on, (await deck(page)).arm], [false, "rest"]);
+  assert.deepEqual(wrong, []);
+});
+
+test("there is one song at a time, whoever plays it, and one can be changed for the other", async () => {
+  license(site.bucket, "khat");
+  site.later((minutes += 1));
+  const { page, spot, wrong } = await atShelf(DESKTOP);
+  await card(page, "Khat").click();
+  await at(page, "playing");
+  assert.deepEqual([await playing(page), spot.length], [["/api/music/khat"], 0], "ours goes first where there is leave");
+  await by(page, "button", "Spotify").click();
+  await page.waitForFunction(() => window.__spot?.made[0]?.on);
+  await at(page, "playing");
+  assert.deepEqual(await playing(page), []);
+  await by(page, "button", "LOVIQUE").click();
+  await page.waitForFunction(() => window.__heard.playing().length === 1);
+  assert.deepEqual((await cards(page)).map((c) => [c.on, c.gone]), [[false, true]]);
+  await by(page, "button", "The next song").click();
+  await page.waitForFunction(() => window.__spot.made[1]?.on);
+  await by(page, "button", "The next song").click();
+  await page.waitForFunction(() => window.__spot.made[2]?.on);
+  assert.deepEqual([await playing(page), (await cards(page)).map((c) => c.on), await page.locator(".spot-seat iframe").count()], [[], [false, false, true], 1]);
+  await page.keyboard.press("Escape");
+  await page.waitForFunction(() => window.__spot.made.every((c) => c.gone && !c.on));
+  assert.deepEqual(wrong, []);
+});
+
+test("it is chosen, sent by name, and tried out before that with the way back in reach", async () => {
+  const { page } = await atShelf(PHONE);
+  await card(page, "Khat").click();
+  await at(page, "playing");
+  await by(page, "button", "Use This Song").click();
+  await page.getByText("Navjot Ahuja · on Spotify").waitFor();
+  assert.equal(await by(page, "button", "Change the part").count(), 0);
+  const back = by(page, "button", "Back to wrapping");
+  await by(page, "button", "Open it yourself").click();
+  await toLetter(page);
+  await by(page, "button", "Tap to Play").waitFor();
+  await back.click({ trial: true, timeout: 3000 });
+  await by(page, "button", "Tap to Play").click();
+  await shows(page, "playing");
+  await page.waitForTimeout(700);
+  assert.equal(await uncovered(page), "");
+  await back.click({ timeout: 3000 });
+  await page.waitForFunction(() => window.__spot.made.every((c) => !c.on));
+
+  const sent = page.waitForResponse((r) => r.url().endsWith("/api/gift") && r.request().method() === "POST");
+  await by(page, "button", "Send the picture and make a link").click();
+  const { token } = await (await sent).json();
+  assert.deepEqual(JSON.parse(site.bucket.kept.get(`g/${token}.json`).bytes).music, { kind: "spotify", id: "khat", track: KHAT });
+  assert.deepEqual(site.bucket.refused, []);
+});
+
+test("whoever is given it is asked first, sees Spotify's card for as long as it plays, and Spotify is not told of the gift", async () => {
+  const gift = await send({ voice: true });
+  const { page, spot, asked, wrong } = await given(gift, PHONE, { more: MOVING });
+  await toLetter(page);
+  await shows(page, "blocked");
+  await page.getByText("It plays on Spotify. By playing it, you agree to").waitFor();
+  await by(page, "button", "Turn to your portrait").waitFor({ timeout: 20000 });
+  assert.deepEqual([spot.length, await cards(page)], [0, []]);
+  await by(page, "button", "Tap to Play").click();
+  await shows(page, "playing");
+  await page.waitForTimeout(700);
+  assert.equal(await uncovered(page), "");
+  keep("spotify-letter", await page.screenshot());
+  assert.ok(spot.length > 0 && spot.every(({ url, from }) => !url.includes(gift.token) && !from.includes(gift.token)), JSON.stringify(spot));
+  assert.ok(!asked.includes(`/api/gift/${gift.token}/music`));
+  await page.evaluate(() => (window.__spot.long = 60));
+
+  // The voice quiets it, and it does not come back by itself.
+  await page.locator(".gift-voice").getByRole("button", { name: /Play|Listen/ }).first().click();
+  await shows(page, "paused");
+  assert.equal((await cards(page))[0].on, false);
+  await page.waitForFunction(() => window.__heard.playing().length === 0, null, { timeout: 20000 });
+  await page.waitForTimeout(500);
+  assert.equal((await cards(page))[0].on, false);
+  await by(page, "button", "Play the music, Khat").click();
+  await shows(page, "playing");
+
+  await toPortrait(page);
+  assert.deepEqual((await cards(page)).map((c) => c.on), [true], "the same one, still playing");
+  await page.locator(".gift-words .tt").scrollIntoViewIfNeeded();
+  await page.waitForTimeout(500);
+  assert.equal(await uncovered(page), "");
+  assert.equal((await deck(page)).at, "playing");
+  keep("spotify-portrait", await page.screenshot());
+  await by(page, "button", "Stop the music and put it away").click();
+  await page.locator(".spot-dock").waitFor({ state: "detached" });
+  assert.deepEqual((await cards(page)).map((c) => [c.on, c.gone]), [[false, true]]);
+  await page.locator(".tt-play").click();
+  await page.waitForFunction(() => window.__spot.made[1]?.on);
+  assert.deepEqual(wrong, []);
+});
+
+test("before its day and behind its passcode nothing is said of it, and it goes when the gift goes", async () => {
+  const day = new Date(Date.now() + 2 * 86_400_000).toISOString().slice(0, 10);
+  const [shut, locked, one, two] = [await send({ capsule: { date: day, time: "12:00", zone: "UTC" } }), await send({ passcode: "petal" }), await send(), await send()];
+  for (const { link } of [shut, locked]) assert.doesNotMatch(await (await fetch(link)).text(), new RegExp(`Khat|Navjot|covers/khat|${KHAT}`));
+  const [her, him] = [await given(one, DESKTOP), await given(two, DESKTOP)];
+  for (const { page } of [her, him]) {
+    await toLetter(page);
+    await by(page, "button", "Tap to Play").click();
+    await shows(page, "playing");
+    await page.evaluate(() => (window.__spot.long = 90));
+  }
+  await one.withdraw();
+  await her.page.waitForFunction(() => window.__spot.made.every((c) => c.gone && !c.on), null, { timeout: 15000 });
+  assert.equal(await her.page.locator(".spot-seat").count(), 0);
+  assert.equal((await cards(him.page))[0].on, true, "nobody else's does");
+  site.later(minutes + 61);
+  await him.page.waitForFunction(() => window.__spot.made.every((c) => c.gone && !c.on), null, { timeout: 15000 });
+  site.later(minutes + 3 * 24 * 60);
+  const then = await given(shut);
+  await toLetter(then.page);
+  await by(then.page, "button", "Tap to Play").waitFor();
+  site.later(minutes);
+});
+
+test("when Spotify cannot be reached, or the browser will not let it begin, that is what is said", async () => {
+  const { page, spot, ctx } = await atShelf(DESKTOP, {}, { down: true });
+  await card(page, "Khat").click();
+  await at(page, "trouble");
+  await page.getByText("Spotify did not answer.").waitFor();
+  assert.equal((await deck(page)).arm, "rest");
+  spot.down = false;
+  await by(page, "button", "Play").click();
+  await at(page, "playing");
+  // Held back: it is never said to play, and pressing the card itself still starts it.
+  await page.evaluate(() => (window.__spot.deaf = true));
+  await by(page, "button", "The next song").click();
+  await at(page, "loading");
+  await at(page, "blocked");
+  await page.getByText("Press play on the Spotify card.").waitFor();
+  await page.evaluate(() => window.__spot.made.at(-1).press());
+  await at(page, "playing");
+  await ctx.close();
+});
+
+test("at every width the card and the player are in sight, whole and apart", async () => {
+  const gift = await send();
+  await byThrees(WIDTHS, async (width, height) => {
+    const shape = width < 700 ? { ...PHONE, viewport: { width, height } } : { viewport: { width, height } };
+    const { page } = await given(gift, shape);
+    await toLetter(page);
+    await shows(page, "blocked");
+    await by(page, "button", "Turn to your portrait").waitFor({ timeout: 20000 });
+    const [ask, words] = await page.evaluate(() => [document.querySelector(".melody").getBoundingClientRect().bottom, document.querySelector("[data-letter-stage]").firstElementChild.getBoundingClientRect().top]);
+    assert.ok(words >= ask - 1, `${width}: ${words} is under ${ask}`);
+    await by(page, "button", "Tap to Play").click();
+    await shows(page, "playing");
+    await page.evaluate(() => (window.__spot.long = 60));
+    await toPortrait(page);
+    await page.evaluate(() => scrollTo(0, 0));
+    await page.waitForTimeout(500);
+    const under = await page.evaluate(() => {
+      const d = document.querySelector(".spot-dock").getBoundingClientRect();
+      return [...document.querySelectorAll(".gift-words p, .stage-wrap")].filter((e) => { const r = e.getBoundingClientRect(); return r.left < d.right && r.right > d.left && r.top < d.bottom - 1 && r.bottom > d.top; }).map((e) => e.textContent || e.className);
+    });
+    assert.deepEqual(under, [], `${width}`);
+    assert.equal(await uncovered(page), "", `gift ${width}`);
+    assert.equal(await overflow(page), 0, `gift ${width}`);
+    keep(`spotify-gift-${width}`, await page.screenshot());
+    await page.context().close();
+
+    const choosing = await atShelf(shape);
+    await card(choosing.page, "Khat").click();
+    await at(choosing.page, "playing");
+    await choosing.page.waitForTimeout(400);
+    assert.equal(await uncovered(choosing.page), "", `dialog ${width}`);
+    assert.deepEqual(await crowded(choosing.page), [], `dialog ${width}`);
+    assert.equal(await overflow(choosing.page), 0, `dialog ${width}`);
+    keep(`spotify-dialog-${width}`, await choosing.page.screenshot());
+    await choosing.page.context().close();
+  });
+});

@@ -1,5 +1,5 @@
 /** A song that has been chosen, and what whoever is given it will hear. */
-import type { Cover } from "./catalogue";
+import type { Cover, Provider } from "./catalogue";
 import { CLIP, type Clip } from "./clip";
 
 export const MUSIC = {
@@ -17,15 +17,19 @@ export interface Soundtrack {
   line: string;
   /** The part that was chosen and nothing else, so that it begins and ends where it should. */
   src: string;
+  /** 0 for one that Spotify plays, until it does. */
   seconds: number;
   cover: Cover;
+  /** What Spotify calls it, for one that Spotify plays. */
+  spotify?: string;
 }
 
 export interface Song {
-  from: "library" | "device";
+  from: Provider | "device";
   /** The catalogue's name for it, or the file's own. */
   id: string;
   track: Soundtrack;
+  /** Which part. Nothing long, for one that Spotify plays: it plays what it plays. */
   clip: Clip;
   /** Whether it may be put in a video. Never so for a file: owning a copy, or
       saying that you may share it, is not a licence to set pictures to it. */

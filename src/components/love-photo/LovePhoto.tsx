@@ -22,6 +22,7 @@ import { Hero } from "@/components/hero/Hero";
 import { motion } from "motion/react";
 import { PANEL, RISE, STAGGER, useStill } from "@/components/ui/motion";
 import { CornerBranch } from "@/components/atmosphere/CornerBranch";
+import { SmallPrint } from "@/components/brand/SmallPrint";
 import { BrandHeader } from "@/components/brand/BrandHeader";
 
 /*
@@ -351,6 +352,7 @@ export function LovePhoto() {
           }}
         />
       ) : null}
+      <SmallPrint />
     </div>
   );
 }

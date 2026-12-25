@@ -69,7 +69,7 @@ async function drag(page, slider, by, { over = 0, hold } = {}) {
 }
 const perSecond = (page) => page.evaluate(() => document.querySelector(".clip-strip").getBoundingClientRect().width / 90);
 
-test("all eleven are on the shelf, are found, and none pretends to play", async () => {
+test("all eleven are on the shelf, can be heard, and are found, and nothing is asked for until one is", async () => {
   const { page, asked, wrong } = await atTable(DESKTOP);
   await shelf(page);
   await by(page, "heading", "Choose Your Love Song").waitFor();
@@ -77,10 +77,11 @@ test("all eleven are on the shelf, are found, and none pretends to play", async 
   assert.deepEqual(await page.locator(".song .song-title").allTextContents(), ELEVEN.map((id) => KNOWN[id].title));
   assert.deepEqual(await page.locator(".song .song-film").allTextContents(), ELEVEN.map((id) => KNOWN[id].artist));
   // Said of each once the server has answered, and not before.
-  const cannot = page.locator('.song[data-can="false"]').getByText("Use your own copy");
-  await cannot.last().waitFor();
-  assert.equal(await cannot.count(), 11);
-  assert.equal(await page.locator(".song").getByText("Preview").count(), 0);
+  await page.locator('.song[data-can="true"]').last().waitFor();
+  assert.equal(await page.locator('.song[data-can="true"]').getByText("Preview").count(), 11);
+  assert.equal(await page.getByText("Use your own copy").count(), 0);
+  await page.getByText("Played by Spotify: a preview of up to half a minute for everybody.").waitFor();
+  assert.deepEqual(await page.locator(".songs .spot-terms a").evaluateAll((a) => a.map((x) => new URL(x.href).host)), ["www.spotify.com", "www.spotify.com", new URL(site.base).host]);
   await by(page, "heading", "Choose from device").waitFor();
   // Each has a picture, and no two are the same.
   for (const c of await page.locator(".song").all()) await c.scrollIntoViewIfNeeded();
@@ -90,9 +91,6 @@ test("all eleven are on the shelf, are found, and none pretends to play", async 
   await page.locator(".songs-sheet").evaluate((e) => (e.scrollTop = 0));
   keep("shelf-desktop", await page.screenshot());
 
-  await page.locator(".song-card", { hasText: "Gehra Hua" }).click();
-  await page.getByText("We do not have permission to play this recording").waitFor();
-  assert.equal(await page.locator(".tt").count(), 0, "no player for what cannot be played");
   assert.deepEqual(await playing(page), []);
   assert.ok(!asked.some((p) => p.startsWith("/api/music/") || p.startsWith("/music/")), "and nothing was fetched");
 
@@ -113,7 +111,7 @@ test("all eleven are on the shelf, are found, and none pretends to play", async 
 });
 
 test("the record turns, the needle follows the music, and every control does what it says", async () => {
-  agree("khat", "guzarish", "barsaat");
+  agree(...ELEVEN);
   const { page, wrong } = await atTable(DESKTOP, MOVING);
   await shelf(page);
   await card(page, "Khat").click();
@@ -184,14 +182,13 @@ test("the record turns, the needle follows the music, and every control does wha
   // The next record, and back round. They are as loud as the last one was made.
   await by(page, "button", "The next song").click();
   await at(page, "playing");
-  assert.equal(await page.locator(".tt-title").textContent(), "Guzarish");
+  assert.equal(await page.locator(".tt-title").textContent(), "Jo Tum Mere Ho");
   assert.equal(await page.evaluate(() => window.__heard.now().volume), 0.4);
   assert.equal((await playing(page)).length, 1, "one at a time");
   await by(page, "button", "The song before").click();
-  await by(page, "button", "The song before").click();
   await at(page, "playing");
-  assert.equal(await page.locator(".tt-title").textContent(), "Barsaat");
-  assert.deepEqual(await playing(page), ["/api/music/barsaat"]);
+  assert.equal(await page.locator(".tt-title").textContent(), "Jo Tum Mere Ho");
+  assert.deepEqual(await playing(page), ["/api/music/jo-tum-mere-ho"]);
   await page.keyboard.press("Escape");
   await page.waitForTimeout(200);
   assert.deepEqual(await playing(page), [], "and shutting the window is silence");
@@ -268,7 +265,7 @@ test("the needle goes over at once, the music comes as it lands, and the record 
 });
 
 test("however fast it is pressed, it ends as it was last told, and there is only ever one song", async () => {
-  agree("khat", "guzarish", "barsaat");
+  agree(...ELEVEN);
   const { page, wrong } = await atTable(DESKTOP, MOVING);
   await shelf(page);
   await card(page, "Khat").click();
@@ -716,17 +713,18 @@ test("until it is known which songs may be played, nothing is said about any of 
   await page.locator(".song").first().waitFor();
   assert.equal(await page.locator(".song-card:disabled").count(), 11);
   assert.equal(await page.getByText("Use your own copy").count(), 0);
-  assert.equal(await page.getByText("These recordings belong to their owners").isVisible(), false);
+  assert.equal(await page.locator(".song").getByText("Preview").count(), 0);
   answer();
   await card(page, "Khat").waitFor();
-  assert.equal(await page.getByText("Use your own copy").count(), 10);
-  await page.getByText("These recordings belong to their owners").waitFor();
-  // Not getting an answer is the same as having leave for none.
+  assert.equal(await page.locator('.song[data-can="true"]').count(), 11);
+  // Not getting an answer is the same as having leave for none, and Spotify needs none of ours.
   await page.keyboard.press("Escape");
   await page.unroute("**/api/music");
   await page.route("**/api/music", (r) => r.abort());
   await shelf(page);
-  await page.waitForFunction(() => [...document.querySelectorAll(".song")].filter((s) => s.textContent.includes("Use your own copy")).length === 11);
+  await page.waitForFunction(() => document.querySelectorAll('.song[data-can="true"]').length === 11);
+  await card(page, "Khat").click();
+  await page.waitForFunction(() => document.querySelector('.ways [aria-pressed="true"]')?.textContent === "Spotify");
 });
 
 test("a song for some countries says so before it is chosen", async () => {

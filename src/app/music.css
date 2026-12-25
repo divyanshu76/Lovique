@@ -389,6 +389,60 @@
   .songs-acts .btn:nth-child(n + 2) { flex: 0 1 auto; }
 }
 
+/* --- Spotify's own card --------------------------------------------------------------
+   As Spotify makes it, eighty pixels high, and nothing of ours on it. */
+
+.spot-seat { position: relative; z-index: 3; min-height: 80px; border-radius: 0.8rem; }
+/* Over the record on a phone, so that it is in sight without going down to it, and beside it elsewhere. */
+@media (min-width: 48rem) {
+  .songs-player:has(> .spot-seat) { grid-template-rows: auto auto 1fr; }
+  .songs-player > .spot-seat { grid-area: 2 / 2; }
+  .songs-player:has(> .spot-seat) .tt { grid-area: 2 / 1 / span 2; }
+  .songs-player:has(> .spot-seat) .songs-cut { grid-area: 3 / 2; }
+}
+.spot-seat iframe { display: block; width: 100%; border: 0; }
+.spot-seat:empty { display: grid; place-items: center; background: linear-gradient(150deg, #fdf0e1, #f6dfca); box-shadow: inset 2px 3px 6px rgb(176 130 100 / 0.26), inset -2px -2px 4px rgb(255 255 255 / 0.85); }
+.spot-seat:empty::before { content: "Press play, and Spotify opens here"; padding: 0 1rem; font: italic 0.98rem / 1.45 var(--font-brand); text-align: center; color: var(--ink-2); }
+.spot-about { font-size: 0.9rem; line-height: 1.55; color: var(--ink-2); }
+.spot-terms { margin-top: 0.1rem; font-size: 0.8rem; line-height: 1.5; color: var(--ink-2); }
+.spot-terms a { color: inherit; text-decoration: underline; text-underline-offset: 0.2em; }
+.spot-terms a:hover { color: var(--ink); }
+.melody .spot-terms { grid-column: 1 / -1; margin: 0; font: 400 0.78rem / 1.45 var(--font-body); text-wrap: pretty; }
+
+.ways { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.ways button {
+  min-height: 2.75rem;
+  padding: 0 1rem;
+  border: 0;
+  border-radius: 999px;
+  font-size: 0.88rem;
+  font-weight: 600;
+  color: var(--ink-2);
+  background: var(--clay-surface-2);
+  --clay-shade: 176 146 120;
+  box-shadow: var(--clay-lift);
+  cursor: pointer;
+}
+.ways button[aria-pressed="true"] { color: #6d392f; background: #f3c9ba; --clay-shade: 184 100 80; box-shadow: var(--clay-press); cursor: default; }
+
+.spot-dock { width: min(100%, 23rem); padding: 0.55rem; border-radius: 1.4rem; background: linear-gradient(158deg, #fffaf3, #f8dfca); --clay-shade: 188 138 108; box-shadow: var(--clay-lift); }
+.spot-bar { display: grid; grid-template-columns: 2.75rem minmax(0, 1fr) auto auto; gap: 0.5rem; align-items: center; padding: 0 0.2rem 0.5rem; }
+.spot-disc { border-radius: 50%; box-shadow: 1px 2px 4px rgb(48 36 28 / 0.45); }
+.spot-name { min-width: 0; font-size: 0.8rem; line-height: 1.35; color: var(--ink-2); }
+.spot-name span { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.spot-name span:first-child { font: 600 0.98rem / 1.25 var(--font-brand); color: var(--ink); }
+.spot-x span { font-size: 1.35rem; line-height: 1; }
+.spot-says { padding: 0.45rem 0.3rem 0.1rem; font-size: 0.82rem; line-height: 1.45; color: #8c3f32; }
+.gift-music[data-spot="true"] { left: max(0.9rem, env(safe-area-inset-left)); display: grid; justify-items: end; pointer-events: none; }
+.gift-music[data-spot="true"] > * { pointer-events: auto; }
+/* What is under it can always be brought out from under it. */
+@media (max-width: 112rem) {
+  .gift:has(.spot-dock) { padding-top: 10.6rem; }
+}
+@media (max-width: 78rem) {
+  .gift-music[data-spot="true"] { justify-items: center; }
+}
+
 /* --- on the wrapping table -------------------------------------------------------- */
 
 .song-choice { display: grid; gap: 0.9rem; }
@@ -458,4 +512,12 @@
 }
 /* The card would lie over the first lines of the letter, so the letter makes room. */
 .gift:has(.melody) [data-letter-stage] { padding-top: 9.5rem; }
+.gift:has(.melody .spot-terms) [data-letter-stage] { padding-top: 13rem; }
+/* Trying it out before sending it, the way back is up there too. */
+@media (max-width: 78rem) {
+  .gift-back + .gift .gift-music:is(:has(.melody), [data-spot="true"]) { top: 4.6rem; }
+  .gift-back + .gift:has(.spot-dock) { padding-top: 14.4rem; }
+  .gift-back + .gift:has(.melody) [data-letter-stage] { padding-top: 13.2rem; }
+  .gift-back + .gift:has(.melody .spot-terms) [data-letter-stage] { padding-top: 16.7rem; }
+}
 .gift[data-music="true"] .gift-words .tt { box-shadow: none; background: none; padding: 0; }

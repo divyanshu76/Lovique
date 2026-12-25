@@ -17,6 +17,7 @@ import { storageReady } from "@/lib/storage/r2";
 import { entryOf, termsOf } from "@/lib/music/catalogue";
 import { readClip } from "@/lib/music/clip";
 import { openTerms, placeOf } from "@/lib/music/library";
+import { songAddress } from "@/lib/music/spotify";
 import { BEFORE, PLAIN_COVER, type Soundtrack } from "@/lib/music/song";
 import { HostedGift } from "@/components/gift/HostedGift";
 import { GiftClosed } from "@/components/gift/GiftClosed";
@@ -85,6 +86,11 @@ async function soundtrackOf({ music, token, gift }: GiftRecord): Promise<Soundtr
   }
   if (Object.hasOwn(BEFORE, music.id)) return { ...BEFORE[music.id], line: "A LOVIQUE original", cover: PLAIN_COVER };
   const entry = entryOf(music.id);
+  if (music.kind === "spotify") {
+    // As it is called there now, and if it has gone from the list the rest of the gift is as it was.
+    if (!entry?.spotify) return null;
+    return { title: entry.title, line: entry.by, src: songAddress(entry.spotify), seconds: 0, cover: entry.cover, spotify: entry.spotify };
+  }
   const terms = entry && termsOf(entry, await openTerms(placeOf(await headers())));
   // Leave to play it may have ended since, or not be for where they are. Then there is no song, and the rest is as it was.
   if (!terms || !readClip(music.start, music.length, terms.seconds)) return null;

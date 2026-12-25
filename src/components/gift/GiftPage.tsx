@@ -18,6 +18,7 @@
 import { useEffect, useState } from "react";
 import dynamic from "next/dynamic";
 import { GiftClosed } from "@/components/gift/GiftClosed";
+import { SmallPrint } from "@/components/brand/SmallPrint";
 import { GiftExperience } from "@/components/gift/GiftExperience";
 import { CornerBranch } from "@/components/atmosphere/CornerBranch";
 import { usePortrait, type PortraitHandle } from "@/hooks/usePortrait";
@@ -76,6 +77,7 @@ export function GiftPage() {
         portrait={example ? portrait : null}
         description="A photograph redrawn entirely out of the words “I love you” in many languages."
       />
+      <SmallPrint />
     </div>
   );
 }

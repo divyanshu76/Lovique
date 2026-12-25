@@ -6,7 +6,7 @@ import { PauseIcon, PlayIcon } from "@/components/extras/VoicePlayer";
 import { clock } from "@/lib/voice/recorder";
 import { exactly } from "@/lib/music/clip";
 import { useStill } from "@/components/ui/motion";
-import { volumeWorks, type MusicSound, type MusicState } from "@/lib/music/player";
+import { SpotifySound, volumeWorks, type MusicSound, type MusicState } from "@/lib/music/player";
 import type { Soundtrack } from "@/lib/music/song";
 import { AT_REST, DECK } from "@/lib/music/tonearm";
 import { Vinyl } from "./Vinyl";
@@ -23,13 +23,13 @@ const SAYS: Record<MusicState["at"], string> = {
 
 export function Turntable({ sound, track, onPrev, onNext }: {
   sound: MusicSound;
-  track: Omit<Soundtrack, "src">;
+  track: Omit<Soundtrack, "src" | "seconds">;
   /** Where there is another to go to. */
   onPrev?: () => void;
   onNext?: () => void;
 }) {
   const state = useMusic(sound);
-  const { at, seconds, trouble, on, muted, volume } = state;
+  const { at, seconds, trouble, on, muted, volume, long } = state;
   const going = at === "playing" || at === "loading";
   const begun = going || at === "paused" || at === "ended";
   const canSet = useSyncExternalStore(NEVER, volumeWorks, () => true);
@@ -56,16 +56,16 @@ export function Turntable({ sound, track, onPrev, onNext }: {
             type="range"
             className="slider tt-slider"
             min={0}
-            max={Math.round(track.seconds * 10) / 10}
+            max={Math.round(long * 10) / 10 || 1}
             step={0.1}
-            value={Math.min(seconds, track.seconds)}
-            disabled={!begun}
+            value={Math.min(seconds, long)}
+            disabled={!begun || !long}
             onChange={(e) => sound.seek(Number(e.target.value))}
             aria-label="Where in the song"
-            aria-valuetext={`${clock(seconds)} of ${clock(track.seconds)}`}
-            style={{ "--part": Math.min(1, seconds / track.seconds) } as React.CSSProperties}
+            aria-valuetext={long ? `${clock(seconds)} of ${clock(long)}` : "not begun"}
+            style={{ "--part": long ? Math.min(1, seconds / long) : 0 } as React.CSSProperties}
           />
-          <span className="tt-time">{track.seconds < 10 ? exactly(track.seconds) : clock(track.seconds)}</span>
+          <span className="tt-time">{!long ? "\u2013:\u2013\u2013" : long < 10 ? exactly(long) : clock(long)}</span>
         </div>
 
         <div className="tt-keys">
@@ -85,7 +85,7 @@ export function Turntable({ sound, track, onPrev, onNext }: {
             </button>
             <span aria-hidden="true">{on ? "Music on" : "Music off"}</span>
           </span>
-          <span className="tt-loud">
+          {sound instanceof SpotifySound ? null : <span className="tt-loud">
             <Key label={muted ? "Sound on" : "Mute"} onClick={() => sound.mute(!muted)} pressed={muted}><SpeakerIcon off={muted} /></Key>
             {canSet ? (
             <input
@@ -101,7 +101,7 @@ export function Turntable({ sound, track, onPrev, onNext }: {
               style={{ "--part": muted ? 0 : volume } as React.CSSProperties}
             />
             ) : null}
-          </span>
+          </span>}
         </div>
         <p className="tt-says" role="status">{trouble ?? <span className="sr-only">{on ? SAYS[at] : "The music is off"}</span>}</p>
       </div>

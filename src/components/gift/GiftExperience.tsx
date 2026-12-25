@@ -33,7 +33,7 @@ import type { PortraitHandle } from "@/hooks/usePortrait";
 import type { HiddenSecret, VoiceCard } from "@/lib/gift/extras";
 import { shown, type GiftConfig } from "@/lib/gift/types";
 import { VoiceSound } from "@/lib/voice/player";
-import { MusicSound } from "@/lib/music/player";
+import { soundOf } from "@/lib/music/player";
 import type { Soundtrack } from "@/lib/music/song";
 import { GiftMusic } from "@/components/music/GiftMusic";
 import { Turntable } from "@/components/music/Turntable";
@@ -137,7 +137,8 @@ export function GiftExperience({
   // One player for as long as the page is open. Leaving the page is lifting the needle.
   const tuneSrc = music?.src ?? null;
   const tuneLength = music?.seconds ?? 0;
-  const tune = useMemo(() => (tuneSrc ? new MusicSound(tuneSrc, tuneLength) : null), [tuneSrc, tuneLength]);
+  const spotify = music?.spotify;
+  const tune = useMemo(() => (tuneSrc ? soundOf({ src: tuneSrc, seconds: tuneLength, spotify }) : null), [tuneSrc, tuneLength, spotify]);
   useEffect(() => () => tune?.reset(), [tune]);
 
   // The server gives nothing more out once a gift has closed, but a sound is

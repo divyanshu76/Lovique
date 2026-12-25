@@ -22,18 +22,19 @@ export function SongChoice({ value, onChange }: { value: Extras["music"]; onChan
     <div ref={box} className="song-choice" tabIndex={-1}>
       {song ? (
         <>
-          <OnTheLabel track={song.track} note={`${song.track.line} \u00b7 ${exactly(song.clip.start)} to ${exactly(song.clip.start + song.clip.length)}`} />
+          <OnTheLabel track={song.track} note={song.from === "spotify" ? `${song.track.line} \u00b7 on Spotify` : `${song.track.line} \u00b7 ${exactly(song.clip.start)} to ${exactly(song.clip.start + song.clip.length)}`} />
           <div className="extra-acts">
-            <Button variant="soft" className="btn-compact" onClick={() => setOpen("part")}>Change the part</Button>
+            {song.from === "spotify" ? null : <Button variant="soft" className="btn-compact" onClick={() => setOpen("part")}>Change the part</Button>}
             <Button variant="soft" className="btn-compact" onClick={() => setOpen("shelf")}>Change song</Button>
             <Button variant="quiet" onClick={() => { set(null, false); box.current?.focus(); }}>Remove it</Button>
           </div>
+          {song.from === "spotify" ? <p className="extra-about">Spotify plays it once they press play: a preview of up to half a minute, or perhaps the whole song if they are signed in to Spotify.</p> : null}
           {song.from === "device" ? <p className="extra-about">The part you chose stays on this device until you send the gift, and is deleted with it.</p> : null}
         </>
       ) : (
         <>
           <Button variant="primary" className="w-full" onClick={() => setOpen("shelf")}>Choose a love song</Button>
-          <p className="extra-about">It begins as they open your letter. If their browser waits to be asked, they press once.</p>
+          <p className="extra-about">Your own song begins as they open your letter. One from the list waits for them to press play.</p>
         </>
       )}
       {open ? (

@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { readFileSync, readdirSync } from "node:fs";
 import { SONGS, openBucket } from "./bucket.mjs";
-import { CATALOGUE, MOODS, matches, partOf, termsOf } from "@/lib/music/catalogue";
+import { CATALOGUE, MOODS, matches, partOf, providersOf, termsOf } from "@/lib/music/catalogue";
 import { CLIP, exactly, heightsOf, isHeights, moved, readClip, readHeights, usualClip } from "@/lib/music/clip";
 import { m4aOf, wavOf } from "@/lib/music/make";
 import { BEFORE, MUSIC } from "@/lib/music/song";
@@ -404,6 +404,35 @@ test("a song and which part of it are kept with the gift, by name alone", async 
   for (const part of [{}, { start: 0 }, { start: 0, length: 0 }, { start: 0, length: 60.1 }, { start: 70, length: 25 }, { start: -1, length: 25 }, { start: "0", length: "25" }]) {
     await refused({ music: { track: "khat", ...part } }, 400, /up to 60 seconds/);
   }
+});
+
+test("a song that Spotify plays is kept as its name there, with nothing of it here", async () => {
+  const { token } = await send({ music: { track: "khat", provider: "spotify" } });
+  assert.deepEqual(recordOf(token).music, { kind: "spotify", id: "khat", track: "3gixnmepHSsyAuho34rprN" });
+  assert.deepEqual([bucket.keys("music/"), bucket.keys("capsule/")], [[], []]);
+  assert.equal((await music(token)).status, 404);
+  // Which of Spotify's songs it is, is not for the page to say.
+  const { token: other } = await send({ music: { track: "khat", provider: "spotify", spotify: "0000000000000000000000", start: 5, length: 10 } });
+  assert.deepEqual(recordOf(other).music, recordOf(token).music);
+  await refused({ music: { track: "tum-hi-ho", provider: "spotify" } }, 400, /not one we know/);
+  for (const provider of ["youtube", "", null, 7, "__proto__"]) await refused({ music: { track: "khat", provider, start: 0, length: 25 } }, 400, /played from/);
+  // One that has been spoiled is no song, and the rest of the gift is as it was.
+  const { readGift } = await import("@/lib/gift/store");
+  for (const track of ["", "short", "3gixnmepHSsyAuho34rpr/", 7]) {
+    put(`g/${token}.json`, { ...recordOf(token), music: { kind: "spotify", id: "khat", track } });
+    const read = await readGift(token);
+    assert.deepEqual([read!.token, read!.music], [token, null], String(track));
+  }
+});
+
+test("each of the eleven is on Spotify, and ours goes first where there is leave to play it", async () => {
+  const all = CATALOGUE.map((e) => e.spotify);
+  assert.ok(all.every((id) => /^[A-Za-z0-9]{22}$/.test(id!)));
+  assert.equal(new Set(all).size, 11);
+  for (const e of CATALOGUE) assert.deepEqual(providersOf(e, {}), ["spotify"]);
+  place("khat");
+  const { licensed } = await (await shelf()).json();
+  assert.deepEqual(providersOf(CATALOGUE.find((e) => e.id === "khat")!, licensed), ["library", "spotify"]);
 });
 
 test("nobody can hear or be sent the whole of a song", async () => {

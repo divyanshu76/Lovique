@@ -233,6 +233,12 @@ async function readSong(raw: unknown, file: FormDataEntryValue | null, place: st
   if (file === null) {
     const entry = entryOf(said.track);
     if (!entry) return no("That song is not one we know.", 400);
+    if (said.provider === "spotify") {
+      // What it is called there is ours to say. The page only says that it is Spotify's.
+      if (!entry.spotify) return no("That song cannot be played here yet. Choose another.", 409);
+      return { music: { kind: "spotify" as const, id: entry.id, track: entry.spotify }, song: null };
+    }
+    if (said.provider !== undefined && said.provider !== "library") return no("That is not somewhere a song can be played from.", 400);
     const terms = termsOf(entry, await openTerms(place));
     if (!terms) return no("That song cannot be played here yet. Choose another.", 409);
     const clip = readClip(said.start, said.length, terms.seconds);

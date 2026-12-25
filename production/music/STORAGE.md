@@ -3,8 +3,8 @@
 As of 25 December 2026 the private bucket `lovique-music` **exists**, and sound has been sent to it and
 fetched back unchanged. It holds the cover and the record of each of the eleven songs, every record saying
 "not licensed", and no recording. The site shows the covers from its own files. Its key
-has been tried on the bucket with `npm run song -- try`: it reads, and can do nothing else. The eleven songs are
-listed, and none of them plays. Who has to give leave, and for what, is in
+has been tried on the bucket with `npm run song -- try`: it reads, and can do nothing else. The site
+plays none of the eleven from here: Spotify plays them, on its own card. Who has to give leave, and for what, is in
 [`LICENSING.md`](LICENSING.md).
 
 ## Two buckets, with nothing in common

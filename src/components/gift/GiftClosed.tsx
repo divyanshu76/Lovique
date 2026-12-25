@@ -1,4 +1,5 @@
 /** The page for a link that does not open. The words are in `closed.ts`. */
+import { SmallPrint } from "@/components/brand/SmallPrint";
 import { CLOSED, MAKE_ONE, type Closed } from "@/lib/gift/closed";
 
 export function GiftClosed({ reason }: { reason: Closed }) {
@@ -15,6 +16,7 @@ export function GiftClosed({ reason }: { reason: Closed }) {
           {MAKE_ONE}
         </a>
       </div>
+      <SmallPrint />
     </div>
   );
 }

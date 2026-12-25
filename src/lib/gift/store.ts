@@ -168,6 +168,10 @@ function musicOf(raw: unknown): GiftRecord["music"] {
     const clip = entryOf(id) && readClip(o.start, o.length, Infinity);
     return clip && { kind: "track", id, ...clip };
   }
+  if (o.kind === "spotify") {
+    const id = String(o.id), track = str(o.track);
+    return entryOf(id) && track && /^[A-Za-z0-9]{22}$/.test(track) ? { kind: "spotify", id, track } : null;
+  }
   const key = str(o.key);
   const type = MUSIC_TYPES.find((t) => t === o.type);
   if (o.kind !== "own" || !key || !type) return null;

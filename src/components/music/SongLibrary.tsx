@@ -7,17 +7,23 @@
  * on the player, so that going back is going back to the same place. Nothing is
  * settled by listening: only "Use This Song" is, and every other way out leaves
  * the gift with whatever song it had.
+ *
+ * A song may be playable in more than one way: from LOVIQUE's own library, by
+ * Spotify, or from a file of the sender's. It is one window whichever it is, and
+ * the way is changed on the player, beside the song.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/Button";
-import { CATALOGUE, MOODS, matches, partOf, termsOf, type Cover, type Entry, type Licensed, type Mood } from "@/lib/music/catalogue";
+import { CATALOGUE, MOODS, matches, partOf, providersOf, termsOf, type Cover, type Entry, type Licensed, type Mood, type Provider } from "@/lib/music/catalogue";
 import { CLIP, usualClip, type Clip } from "@/lib/music/clip";
 import { ACCEPT, FILE, SongError, openFile, type Opened } from "@/lib/music/device";
-import { MusicSound } from "@/lib/music/player";
+import { MusicSound, SpotifySound } from "@/lib/music/player";
 import { PLAIN_COVER, type Song } from "@/lib/music/song";
+import { songAddress } from "@/lib/music/spotify";
 import { PauseIcon, PlayIcon } from "@/components/extras/VoicePlayer";
 import { ClipEditor } from "./ClipEditor";
 import { SongCover } from "./SongCover";
+import { SpotifySeat, SpotifyTerms } from "./SpotifyCard";
 import { Turntable, useMusic } from "./Turntable";
 
 /** A whole song, from wherever it is, of which part can be chosen. */
@@ -26,24 +32,31 @@ interface Source {
   title: string;
   line: string;
   cover: Cover;
+  /** Nothing of these two is known of one that Spotify plays. */
   seconds: number;
-  heights: string;
+  heights: string | null;
   sync: boolean;
   where?: readonly string[];
+  from: Song["from"];
+  /** What Spotify calls it. */
+  spotify?: string;
   /** Only for one from this device. */
   opened?: Opened;
 }
 interface OnPlayer { source: Source; clip: Clip; sound: MusicSound; free: () => void }
 
 const NONE: Licensed = {};
-const fromLibrary = (e: Entry, licensed: Licensed): Source | null => {
+const sourceOf = (e: Entry, licensed: Licensed, by: Provider | undefined = providersOf(e, licensed)[0]): Source | null => {
+  const named = { id: e.id, title: e.title, line: e.by, cover: e.cover };
+  if (by === "spotify") return e.spotify ? { ...named, from: by, seconds: 0, heights: null, sync: false, spotify: e.spotify } : null;
   const terms = termsOf(e, licensed);
-  return terms && { id: e.id, title: e.title, line: e.by, cover: e.cover, ...terms };
+  return terms && { ...named, from: "library", ...terms };
 };
-const fromDevice = (opened: Opened): Source => ({ ...opened, id: opened.file.name, cover: PLAIN_COVER, sync: false, opened });
+const fromDevice = (opened: Opened): Source => ({ ...opened, from: "device", id: opened.file.name, cover: PLAIN_COVER, sync: false, opened });
 
 function putOn(source: Source, clip: Clip, like?: MusicSound): OnPlayer {
-  const { opened } = source;
+  const { opened, spotify } = source;
+  if (spotify) return { source, clip, sound: new SpotifySound(spotify, like), free: () => {} };
   let made = "";
   // Cut only when it is to be heard: the part may be dragged about a good deal first.
   const src = opened ? () => (made = URL.createObjectURL(opened.hear(clip))) : partOf(source.id, clip);
@@ -106,7 +119,7 @@ export function SongLibrary({ value, mine: was, adjust, onUse, onClose }: {
       if (!had) return null;
       if (had.file) return fromDevice(await openFile(had.file));
       const entry = CATALOGUE.find((e) => e.id === had.id);
-      return entry ? fromLibrary(entry, await known) : null;
+      return entry ? sourceOf(entry, await known, had.from === "device" ? undefined : had.from) : null;
     };
     void again().catch(() => null).then((source) => {
       if (gone || !had) return;
@@ -166,16 +179,22 @@ export function SongLibrary({ value, mine: was, adjust, onUse, onClose }: {
     if (last && (clip.start !== last.clip.start || clip.length !== last.clip.length)) change(putOn(last.source, clip, last.sound));
   };
 
-  const ready = useMemo(() => CATALOGUE.filter((e) => termsOf(e, licensed)), [licensed]);
+  const ready = useMemo(() => CATALOGUE.filter((e) => providersOf(e, licensed).length), [licensed]);
   const here = player && !player.source.opened ? ready.findIndex((e) => e.id === player.source.id) : -1;
   /** On to the next record. If the last was playing, so is this one. */
-  const step = (by: number) => {
-    const source = fromLibrary(ready[(here + by + ready.length) % ready.length], licensed);
+  /** In place of the one that is on, and going if that was. */
+  const swap = (source: Source | null) => {
     const { at } = now.current?.sound.now() ?? {};
-    if (source) {
-      const { sound } = play(source);
-      if (at === "playing" || at === "loading") sound.toggle();
-    }
+    if (!source) return;
+    const { sound } = play(source);
+    if (at === "playing" || at === "loading") sound.toggle();
+  };
+  const step = (by: number) => swap(sourceOf(ready[(here + by + ready.length) % ready.length], licensed));
+
+  /** The same song from somewhere else. */
+  const via = (by: Provider) => {
+    const last = now.current, entry = CATALOGUE.find((e) => e.id === last?.source.id);
+    if (entry && last?.source.from !== by) swap(sourceOf(entry, licensed, by));
   };
 
   const pick = async (file: File | undefined) => {
@@ -197,9 +216,9 @@ export function SongLibrary({ value, mine: was, adjust, onUse, onClose }: {
     // Pressed twice, it is still chosen once.
     if (!player || settled.current || busy) return;
     const { source, clip, sound } = player;
-    const { id, title, line, cover, sync, opened } = source;
+    const { id, title, line, cover, sync, opened, from, spotify } = source;
     sound.hush();
-    if (adjust && value && value.id === id && value.file === opened?.file && value.clip.start === clip.start && value.clip.length === clip.length && mine === was) return leave();
+    if (adjust && value && value.id === id && value.from === from && value.file === opened?.file && value.clip.start === clip.start && value.clip.length === clip.length && mine === was) return leave();
     let blob: Blob | undefined;
     if (opened) {
       setBusy("keeping");
@@ -214,8 +233,8 @@ export function SongLibrary({ value, mine: was, adjust, onUse, onClose }: {
     if (settled.current) return;
     settled.current = true;
     change(null);
-    const src = blob ? URL.createObjectURL(blob) : partOf(id, clip);
-    onUse({ from: opened ? "device" : "library", id, clip, sync, blob, file: opened?.file, track: { title, line, src, seconds: clip.length, cover } }, mine);
+    const src = blob ? URL.createObjectURL(blob) : spotify ? songAddress(spotify) : partOf(id, clip);
+    onUse({ from, id, clip, sync, blob, file: opened?.file, track: { title, line, src, seconds: clip.length, cover, spotify } }, mine);
     shut();
   };
 
@@ -223,10 +242,13 @@ export function SongLibrary({ value, mine: was, adjust, onUse, onClose }: {
   const playable = shown.filter((e) => ready.includes(e));
   const named = shown.filter((e) => !ready.includes(e));
   const opened = player?.source.opened;
+  const theirs = player?.sound instanceof SpotifySound ? player.sound : null;
+  const ways = player && !opened ? providersOf(CATALOGUE.find((e) => e.id === player.source.id)!, licensed) : [];
 
   const card = (e: Entry) => {
-    const source = fromLibrary(e, licensed);
-    const chosen = value?.from === "library" && value.id === e.id;
+    // Until the server has said what else there is, nothing is offered: it would change under the hand.
+    const source = said && sourceOf(e, licensed);
+    const chosen = value !== null && value.from !== "device" && value.id === e.id;
     const open = told === e.id;
     return (
       <li key={e.id} className="song" data-can={source !== null} data-chosen={chosen}>
@@ -292,6 +314,12 @@ export function SongLibrary({ value, mine: was, adjust, onUse, onClose }: {
           {playable.length ? (
             <section aria-labelledby="songs-ready">
               <h3 id="songs-ready" className="songs-shelf">Ready to play</h3>
+              {playable.some((e) => sourceOf(e, licensed)?.spotify) ? (
+                <>
+                  <p className="songs-note">Played by Spotify: a preview of up to half a minute for everybody. Whoever is signed in to Spotify may hear the whole song.</p>
+                  <SpotifyTerms doing="By playing one" />
+                </>
+              ) : null}
               <ul className="songs-list">{playable.map(card)}</ul>
             </section>
           ) : null}
@@ -311,19 +339,32 @@ export function SongLibrary({ value, mine: was, adjust, onUse, onClose }: {
               <h2 id="song-on" ref={heading} tabIndex={-1}>Make it yours</h2>
               <button type="button" className="how-x" onClick={leave} aria-label="Close"><span aria-hidden="true">&times;</span></button>
             </div>
+            {theirs ? <SpotifySeat key={player.source.id} sound={theirs} /> : null}
             <Turntable
               sound={player.sound}
-              track={{ ...player.source, seconds: player.clip.length }}
+              track={player.source}
               onPrev={here >= 0 && ready.length > 1 ? () => step(-1) : undefined}
               onNext={here >= 0 && ready.length > 1 ? () => step(1) : undefined}
             />
             <div className="songs-cut">
+              {ways.length ? (
+                <div className="ways" role="group" aria-label="Where it is played from">
+                  {ways.map((w) => <button key={w} type="button" aria-pressed={player.source.from === w} onClick={() => via(w)}>{w === "spotify" ? "Spotify" : "LOVIQUE"}</button>)}
+                  <button type="button" aria-pressed={false} disabled={busy !== null} onClick={() => picker.current?.click()}>My own copy</button>
+                </div>
+              ) : null}
               {opened ? <p className="songs-file"><span>From your device</span>{opened.file.name}</p> : null}
-              <ClipEditor seconds={player.source.seconds} heights={player.source.heights} clip={player.clip} sound={player.sound} onChange={cut} />
-              <div className="clip-acts">
-                <PreviewButton sound={player.sound} />
-                <Button variant="quiet" onClick={() => cut(usualClip(player.source.seconds))}>Reset</Button>
-              </div>
+              {player.source.heights ? (
+                <>
+                  <ClipEditor seconds={player.source.seconds} heights={player.source.heights} clip={player.clip} sound={player.sound} onChange={cut} />
+                  <div className="clip-acts">
+                    <PreviewButton sound={player.sound} />
+                    <Button variant="quiet" onClick={() => cut(usualClip(player.source.seconds))}>Reset</Button>
+                  </div>
+                </>
+              ) : (
+                <p className="spot-about">Spotify chooses which part its preview plays. To choose up to {CLIP.most} seconds yourself, use a copy of your own that you may share.</p>
+              )}
               {player.source.where ? <p className="songs-note">This song can only be played in {countries(player.source.where)}. Opened anywhere else, your gift will have no music.</p> : null}
               {opened ? (
                 <label className="wrap-check">

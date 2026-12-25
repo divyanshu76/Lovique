@@ -12,6 +12,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import dynamic from "next/dynamic";
 import { Button } from "@/components/ui/Button";
+import { SmallPrint } from "@/components/brand/SmallPrint";
 import { GiftClosed } from "@/components/gift/GiftClosed";
 import { GiftExperience } from "@/components/gift/GiftExperience";
 import { CornerBranch } from "@/components/atmosphere/CornerBranch";
@@ -141,6 +142,7 @@ export function HostedGift({
         music={music}
         closed={closed}
       />
+      <SmallPrint />
     </div>
   );
 }
