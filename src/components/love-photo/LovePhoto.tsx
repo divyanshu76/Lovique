@@ -10,7 +10,7 @@
  * photograph, and not again when the gift is opened.
  */
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import dynamic from "next/dynamic";
 import { PortraitStage } from "@/components/live-preview/PortraitStage";
 import { PhotoPicker } from "@/components/photo-upload/PhotoPicker";
@@ -37,6 +37,7 @@ import { Button, GiftIcon, PhotoIcon, ReplayIcon, buttonClass } from "@/componen
 import { GiftCreator } from "@/components/gift/GiftCreator";
 import { GiftExperience } from "@/components/gift/GiftExperience";
 import type { SentGift } from "@/lib/gift/upload";
+import { NO_EXTRAS, type Extras } from "@/lib/gift/extras";
 import { GIFT_DEFAULT, type GiftConfig } from "@/lib/gift/types";
 import { usePortrait } from "@/hooks/usePortrait";
 import { loadSamplePhoto } from "@/lib/image-processing/sample-photo";
@@ -79,6 +80,7 @@ export function LovePhoto() {
   // Kept here rather than in the wrapping room, which is left every time the
   // sender looks at their own gift. The key it holds is the only way to take
   // the photograph back, and it is handed out once.
+  const [extras, setExtras] = useState<Extras>(NO_EXTRAS);
   const [sent, setSent] = useState<SentGift | null>(null);
   /*
     Whether a photograph of the visitor's own has replaced the sample.
@@ -172,6 +174,13 @@ export function LovePhoto() {
 
   const still = useStill();
 
+  // Looking at their own gift, the sender finds in it what they have put there.
+  const hidden = extras.secret.on ? extras.secret.message.trim() : "";
+  const { reveal } = extras.secret;
+  const mySecret = useMemo(() => (hidden ? { reveal, load: async () => hidden } : null), [hidden, reveal]);
+  const taken = extras.voice.on ? extras.voice.recording : null;
+  const myVoice = useMemo(() => taken && { src: taken.url, seconds: taken.seconds, peaks: taken.peaks }, [taken]);
+
   return (
     <div className="page">
       {atmosphereUp ? (
@@ -194,6 +203,8 @@ export function LovePhoto() {
             gift={gift}
             portrait={portrait}
             description="Your photograph, redrawn entirely out of the words “I love you” in many languages."
+            secret={mySecret}
+            voice={myVoice}
           />
         </>
       ) : null}
@@ -214,6 +225,8 @@ export function LovePhoto() {
             <GiftCreator
               gift={gift}
               onChange={setGift}
+              extras={extras}
+              onExtras={setExtras}
               sent={sent}
               onSent={setSent}
               photo={photo}

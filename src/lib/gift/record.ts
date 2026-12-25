@@ -18,8 +18,12 @@ import type { GiftConfig } from "./types";
 import type { CropTransform } from "@/lib/image-processing/sampler";
 import type { FramingId } from "@/lib/framing";
 import type { StyleMode } from "@/lib/typography-engine/types";
+import type { AudioType } from "./audio";
+import type { Capsule } from "./capsule";
+import type { Secret } from "./extras";
 
-export const RECORD_VERSION = 2;
+/** 3 added `secret`, `voice` and `capsule`. A record without them reads as null. */
+export const RECORD_VERSION = 3;
 
 export interface GiftRecord {
   v: number;
@@ -40,6 +44,11 @@ export interface GiftRecord {
   framing: FramingId;
   colour: StyleMode;
   gift: GiftConfig;
+  /** Words hidden in the portrait. Sent on their own, and only when looked for. */
+  secret: Secret | null;
+  voice: { key: string; type: AudioType; seconds: number; peaks: number[] } | null;
+  /** Null for an ordinary gift, which is open from the moment it is made. */
+  capsule: Capsule | null;
 }
 
 /**
@@ -53,6 +62,19 @@ export interface GiftRecord {
 export function newToken(): string {
   return randomBytes(24).toString("base64url");
 }
+
+/**
+ * The same, with a letter in front, for a gift that is sealed until a day.
+ *
+ * Its record is kept somewhere else, away from the rule that clears ordinary
+ * gifts out after a day, and the token is all there is to say where to look.
+ * The extra letter also means that a version of this site from before there
+ * were capsules does not recognise the link, and so cannot open one early.
+ */
+export const newCapsuleToken = () => `c${newToken()}`;
+export const isCapsule = (token: string) => token.length === 33;
+/** Anything that is not one of the two never touches the bucket. */
+export const safeToken = (token: string) => /^c?[A-Za-z0-9_-]{32}$/.test(token);
 
 /** An opaque object key, so a bucket listing tells you nothing about anyone. */
 export function newObjectKey(prefix: string): string {
@@ -91,7 +113,16 @@ export function secretMatches(given: string, storedHash: string): boolean {
   return a.length === b.length && timingSafeEqual(a, b);
 }
 
-export type GiftState = "ok" | "missing" | "revoked" | "expired";
+/**
+ * Where a gift is in its life. Worked out, never stored: there is no field to
+ * be out of date, and nothing has to run for a gift to open or to close.
+ *
+ *   locked   sealed until a day that has not come
+ *   ok       open
+ *   expired  its time is over
+ *   revoked  taken back by the sender, at any point before that
+ */
+export type GiftState = "ok" | "locked" | "missing" | "revoked" | "expired";
 
 /**
  * Whether a gift may be opened, asked afresh on every request.
@@ -102,5 +133,12 @@ export type GiftState = "ok" | "missing" | "revoked" | "expired";
 export function giftState(record: GiftRecord | null, now = Date.now()): GiftState {
   if (!record) return "missing";
   if (record.revoked) return "revoked";
+  if (record.capsule) {
+    // Opening and closing are two questions, asked separately. A capsule that
+    // cannot say when it opens is closed: the wrong way to fail is early.
+    const opens = Date.parse(record.capsule.opensAt);
+    if (!(opens < Date.parse(record.expiresAt))) return "expired";
+    if (now < opens) return "locked";
+  }
   return now < Date.parse(record.expiresAt) ? "ok" : "expired";
 }

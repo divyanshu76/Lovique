@@ -16,6 +16,7 @@ import "server-only";
 import {
   DeleteObjectCommand,
   GetObjectCommand,
+  ListObjectsV2Command,
   PutObjectCommand,
   S3Client,
 } from "@aws-sdk/client-s3";
@@ -90,6 +91,14 @@ export async function deleteObject(key: string): Promise<void> {
   } catch (err) {
     if (!missing(err)) throw err;
   }
+}
+
+/** The first `most` keys under a prefix, in the bucket's own (alphabetical) order. */
+export async function listKeys(prefix: string, most: number): Promise<string[]> {
+  const out = await s3().send(
+    new ListObjectsV2Command({ Bucket: BUCKET, Prefix: prefix, MaxKeys: most }),
+  );
+  return (out.Contents ?? []).flatMap((o) => (o.Key ? [o.Key] : []));
 }
 
 /**

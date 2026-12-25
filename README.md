@@ -16,9 +16,10 @@ npm install; if ($?) { npm run dev }
 Then open http://localhost:3000. The checks are `npm run lint`, `npm run typecheck` and
 `npm test`; the tests need nothing installed beyond Node 24.
 
-Three more drive the built site in an installed Chrome, with a stand-in for the bucket and a
+Four more drive the built site in an installed Chrome, with a stand-in for the bucket and a
 clock the test can turn: after `npm run build`, `npm run test:share` gives, opens, reopens
-and outlives a gift, `npm run test:letter` has its photograph arrive late, and `npm run test:film` makes real films and compares them frame by
+and outlives a gift, `npm run test:letter` has its photograph arrive late, `npm run test:extras` hides, records and seals things and then
+finds, hears and waits for them, and `npm run test:film` makes real films and compares them frame by
 frame with the page (it needs `ffmpeg`, and takes a few minutes).
 
 ---
@@ -287,12 +288,51 @@ own address answers 410 with nothing. [`proxy.ts`](src/proxy.ts) does the first 
 because a page cannot choose its own status. A gift whose record cannot say when it ends has
 ended, which includes any made before gifts had to end.
 
+### What can be tucked in with it
+
+Three things, all of them only in the hosted link, because the other one has nobody behind it
+to keep a secret, hold a recording or say what time it is.
+
+**A hidden message**, over the portrait, found by scratching, by holding a blossom or by
+moving a lens; there is always a plain button as well. The page is told that there is one and
+how it is found. The words have an address of their own and are asked for once somebody
+begins to look, behind the same checks as the photograph. That makes it a surprise and not a
+second lock: whoever may open the gift may read it.
+
+**A voice**, up to 90 seconds, recorded with the browser's own `MediaRecorder`. The microphone
+is opened by a press and let go of as soon as the recording ends, however it ends. The server
+decides what the file is by reading it, not by what it is called, takes its length from
+inside it, and refuses anything with a picture track. It is 2.5 MB at most, and not more,
+because Vercel refuses any request over 4.5 MB and the photograph is in the same one. It
+never plays by itself.
+
+**A day to wait for.** The sender chooses a date, a time and a place; the server works out
+which moment that is, daylight saving included, and stores it in UTC with the name of the
+zone. A time that the clocks skip is refused, and one that happens twice is the first of the
+two. Until then every address in the gift answers **423** and the page says when to come back.
+The count on it is for company: when it ends it asks the server, and nothing a browser says
+about the time is ever consulted. Nobody is sent a reminder; there is nothing here to send one
+with. `CAPSULE_MAX_DAYS` is how far ahead it can be, `CAPSULE_OPEN_DAYS` how long it stays
+open once it has come.
+
+Where a gift is in its life is worked out on every request and never stored:
+
+| | ordinary gift | sealed gift |
+| --- | --- | --- |
+| locked | never | until its moment |
+| open | 20 minutes from being made | 30 days from its moment |
+| expired | after that, 410 | after that, 410 |
+| withdrawn | at any time, at once | at any time, at once |
+
 ### What is stored, and what anyone can reach
 
 | | where | who can fetch it |
 | --- | --- | --- |
 | the photograph | `p/<random>` in a private bucket | nobody directly; only through a route that re-checks the token, the expiry and the passcode on every request |
-| the record | `g/<token>.json` | nobody directly; hashes only, never a passcode or a manage key |
+| the voice | `p/voice/<random>` | the same |
+| the record | `g/<token>.json` | nobody directly; hashes only, never a passcode or a manage key. The letter and the hidden message are in it as they were written |
+| all three, if it is sealed | `capsule/photo`, `capsule/voice`, `capsule/gift` | the same, and not before the day |
+| what to look at, and when | `capsule/due/<day>/<token>.json` | nobody |
 | the social card | generated per request | anyone with the link, and only if the sender ticked the box — never the photograph |
 
 The photograph is **proxied**, not handed over as a signed URL. A signed URL
@@ -323,11 +363,19 @@ existed — the hosting controls are not rendered, `POST /api/gift` answers
 501, and the fragment link still works. A half-configured deployment
 behaves like the old app, not like a broken new one.
 
-Add a lifecycle rule on the bucket to delete objects after one day, the
-shortest R2 has and seventy times longer than any gift is open, so it can
-never take one that still is. Nothing else sweeps expired gifts: the link
-stops opening on time whatever happens, but its bytes sit there until the
-rule removes them.
+Add two lifecycle rules on the bucket, one for the prefix `p/` and one for `g/`, that delete
+objects after one day: the shortest R2 has, and seventy times longer than an ordinary gift is
+open. **Never make a rule for the whole bucket.** It would delete sealed gifts, under
+`capsule/`, long before their day.
+
+Those are cleared by [`tidy.ts`](src/lib/gift/tidy.ts) instead, once a day, through
+`/api/tidy` and the schedule in `vercel.json`. On another host, have something fetch that
+address daily. It opens and closes nothing: if it never ran, every capsule would still open
+and close on time, and only the bytes would stay. Everything it does can be done twice, and
+what fails is found again the next day. Set `CRON_SECRET` and only the scheduler can start it.
+
+A sealed gift needs the bucket's key to be working on its day. If the key you made has an end
+date, renew it before then.
 
 ### What this deliberately is not
 
@@ -337,7 +385,7 @@ and the feature adds one service instead of two. What that gives up is
 real and worth knowing: no point-in-time restore unless bucket versioning
 is on, no way to ask "which gifts are open now" without walking every
 key, and no transactions — a crash between storing a photo and writing its
-record leaves an orphan that only the lifecycle rule will clear.
+record leaves an orphan, for the lifecycle rule or the daily clearing out to find.
 
 Rate limiting counts in **one process's memory**. On a single instance it
 stops the obvious abuse, including walking a four-digit passcode. Across
@@ -576,6 +624,7 @@ src/
     custom-title/             the closing words
     envelope/                 envelope, wax seal, letter
     gift/                     the editor, the opening, the hosted page
+    extras/                   the hidden message, the voice, the day; both sides of each
   hooks/usePortrait.ts        gives a component the scene
   lib/
     render/                   the one frame loop, the governor, yielding
@@ -595,9 +644,11 @@ src/
       demo-artwork.ts         the drawn sample
     language-library/         97 languages, font manifest, font preloading
     envelope/wax.ts           presses a seal
-    gift/                     links, records, limits, upload
+    gift/                     links, records, limits, upload, access, capsules, clearing out
+    reveal/                   the clay that is scratched away
+    voice/                    recorder and player
     video/                    cut, film, recorder
 scripts/fetch-fonts.mjs       builds the self-hosted subsets in public/fonts
 tools/bake-*.mjs              makes public/atlas, public/envelope, public/branch
-tests/                        npm test; browser/ has test:share, test:letter and test:film
+tests/                        npm test; browser/ has test:share, test:letter, test:extras and test:film
 ```

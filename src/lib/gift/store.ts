@@ -1,7 +1,7 @@
 /**
  * Reading and writing hosted gifts.
  *
- * Three kinds of object live in the bucket, and the difference between them
+ * A few kinds of object live in the bucket, and the difference between them
  * is the whole privacy model:
  *
  *   p/…  the photograph. Never served directly, never public, reachable
@@ -12,16 +12,33 @@
  *        because that is what a crawler is. It is a separate, smaller,
  *        deliberately generated image — never the original file.
  *   g/…  the record. Holds hashes, never the secrets themselves.
+ *
+ * A rule on the bucket deletes everything under p/ and g/ after a day, which
+ * is right for a gift that is open for twenty minutes and would be the end of
+ * one that is waiting for a birthday. So a capsule is kept somewhere the rule
+ * does not reach, in capsule/photo, capsule/voice and capsule/gift, and is
+ * cleared out by `tidy.ts` instead. A recording in an ordinary gift goes in
+ * p/voice, where the rule does reach it.
  */
 import "server-only";
 import { deleteObject, getObject, putObject } from "@/lib/storage/r2";
 import { sanitiseGift } from "./types";
-import { RECORD_VERSION, type GiftRecord } from "./record";
+import { RECORD_VERSION, isCapsule, newObjectKey, safeToken, type GiftRecord } from "./record";
+import { AUDIO_TYPES } from "./audio";
+import type { Capsule } from "./capsule";
+import { VOICE, readPeaks, readSecret } from "./extras";
+import { validZone } from "./when";
 import { IDENTITY_CROP, type CropTransform } from "@/lib/image-processing/sampler";
 import { DEFAULT_FRAMING, type FramingId } from "@/lib/framing";
 import type { StyleMode } from "@/lib/typography-engine/types";
 
-const recordKey = (token: string) => `g/${token}.json`;
+const recordKey = (token: string) => (isCapsule(token) ? `capsule/gift/${token}.json` : `g/${token}.json`);
+
+/** Somewhere new to keep a file, on the right side of the bucket's rule. */
+export const newFileKey = (what: "photo" | "voice", sealed: boolean) =>
+  newObjectKey(sealed ? `capsule/${what}` : what === "photo" ? "p" : "p/voice");
+/** The only shapes a file of ours has. Nothing else is ever deleted. */
+const FILE = /^(p|p\/voice|s|capsule\/photo|capsule\/voice)\/[0-9a-f]{40}$/;
 
 export async function readGift(token: string): Promise<GiftRecord | null> {
   if (!safeToken(token)) return null;
@@ -52,6 +69,9 @@ export async function readGift(token: string): Promise<GiftRecord | null> {
       framing: one(raw.framing, ["portrait", "square", "landscape"], DEFAULT_FRAMING),
       colour: one(raw.colour, ["warm", "colour"], "warm"),
       gift: sanitiseGift(raw.gift),
+      secret: secretOf(raw.secret),
+      voice: voiceOf(raw.voice),
+      capsule: capsuleOf(raw.capsule, token),
     };
   } catch {
     return null;
@@ -69,23 +89,66 @@ export async function writeGift(record: GiftRecord): Promise<void> {
 /**
  * Takes the gift away.
  *
- * The record is kept, with `revoked` set, so the link can say it was
- * withdrawn rather than that it never existed — and so a token cannot be
- * quietly reused. The photograph and the preview are deleted outright,
- * which is the part that matters: after this the bytes are gone from the
- * bucket, whoever holds the link.
+ * Closed first, and emptied second. The moment the record says `revoked`
+ * nothing more is given out, and if the deleting then fails, what is left is a
+ * file nobody can reach and not a gift that is still open. The record itself is
+ * kept, without a word of what was in it, so that the token cannot come back to
+ * life and so that asking again finishes the job.
+ *
+ * True when the files are really gone.
  */
-export async function revokeGift(record: GiftRecord): Promise<void> {
-  await Promise.all([
-    deleteObject(record.photo.key),
-    record.preview ? deleteObject(record.preview.key) : Promise.resolve(),
-  ]);
-  await writeGift({ ...record, revoked: true, preview: null });
+export async function revokeGift(record: GiftRecord): Promise<boolean> {
+  await writeGift({
+    ...record,
+    revoked: true,
+    gift: sanitiseGift({}),
+    secret: null,
+    voice: record.voice && { ...record.voice, peaks: [] },
+    capsule: record.capsule && { ...record.capsule, note: "" },
+  });
+  return removeFiles(filesOf(record));
 }
 
-/** Tokens are base64url of 24 bytes; anything else never touches the bucket. */
-export function safeToken(token: string): boolean {
-  return /^[A-Za-z0-9_-]{32}$/.test(token);
+export const filesOf = (record: GiftRecord): string[] =>
+  [record.photo.key, record.voice?.key, record.preview?.key].filter((k): k is string => Boolean(k));
+
+/**
+ * Deletes files, and says whether all of them went. Deleting something that is
+ * not there counts as done, so this can be repeated as often as it takes.
+ */
+export async function removeFiles(keys: string[]): Promise<boolean> {
+  const results = await Promise.allSettled(keys.filter((k) => FILE.test(k)).map(deleteObject));
+  const failed = results.filter((r) => r.status === "rejected");
+  // How many and why. Never which: a key is nobody's business, a log least of all.
+  if (failed.length) {
+    console.error(JSON.stringify({ event: "gift.files.not_deleted", failed: failed.length, of: results.length, why: String((failed[0].reason as Error)?.name) }));
+  }
+  return failed.length === 0;
+}
+
+export const removeRecord = (token: string) => deleteObject(recordKey(token));
+
+/** A secret that does not pass the rules it was let in by is not shown at all. */
+function secretOf(raw: unknown): GiftRecord["secret"] {
+  const read = raw ? readSecret(raw) : null;
+  return typeof read === "string" ? null : read;
+}
+
+function voiceOf(raw: unknown): GiftRecord["voice"] {
+  const o = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
+  const key = str(o.key);
+  const type = AUDIO_TYPES.find((t) => t === o.type);
+  if (!key || !type) return null;
+  const seconds = typeof o.seconds === "number" && Number.isFinite(o.seconds) ? o.seconds : 0;
+  return { key, type, seconds: Math.min(VOICE.seconds, Math.max(0, seconds)), peaks: readPeaks(o.peaks) };
+}
+
+function capsuleOf(raw: unknown, token: string): Capsule | null {
+  // The token says that it is one. If the record no longer does, that is not
+  // permission to open it: an empty date is a gift that stays shut.
+  if (!raw && !isCapsule(token)) return null;
+  const o = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
+  return { opensAt: str(o.opensAt) ?? "", zone: validZone(o.zone) ? o.zone : "UTC", note: str(o.note) ?? "" };
 }
 
 const str = (v: unknown): string | null => (typeof v === "string" ? v : null);

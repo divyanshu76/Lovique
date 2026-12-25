@@ -12,7 +12,7 @@
  * while the picture does not.
  */
 
-import type { CSSProperties } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import type { PortraitHandle } from "@/hooks/usePortrait";
 import { MID_CAPTION } from "@/lib/typography-engine/playback";
 
@@ -20,12 +20,16 @@ export function PortraitStage({
   portrait,
   title,
   description,
+  over,
 }: {
   portrait: PortraitHandle;
   /** The visitor's own closing words. */
   title: string;
   /** Described to screen readers, since the canvas itself says nothing. */
   description: string;
+  /** Laid over the picture, the same size. Beside it in the page and not inside
+      it, so that touching this is not also touching the picture. */
+  over?: ReactNode;
 }) {
   const { state, stageRef, line1Ref, line2Ref, hintRef, tagRef } = portrait;
   return (
@@ -69,6 +73,11 @@ export function PortraitStage({
           {state.preparing || !state.ready ? "Turning the photo into words\u2026" : ""}
         </p>
       </div>
+      {over ? (
+        <div className="stage-over" style={{ "--aspect": state.aspect } as CSSProperties}>
+          {over}
+        </div>
+      ) : null}
     </div>
   );
 }

@@ -388,11 +388,17 @@ body::before {
   pointer-events: none;
 }
 
-.stage {
+/* What lies over the picture is measured by the same rule as the picture. */
+.stage,
+.stage-over {
   /* Measured against the screen with its address bar showing. The dynamic
      unit is tempting, but it resizes the picture continuously while the bar
      slides away — which is to say, throughout every scroll. */
   --stage-h: 54svh;
+  grid-area: 1 / 1;
+}
+
+.stage {
   position: relative;
   isolation: isolate;
   overflow: hidden;
@@ -480,13 +486,15 @@ body::before {
 }
 
 @media (min-width: 640px) {
-  .stage {
+  .stage,
+  .stage-over {
     --stage-h: 58svh;
   }
 }
 
 @media (min-width: 960px) {
-  .stage {
+  .stage,
+  .stage-over {
     --stage-h: min(72svh, 650px);
   }
 }
@@ -652,7 +660,7 @@ body::before {
   text-decoration-color: var(--sage-deep);
 }
 
-:where(.btn, .link, .seg button, .field, .crop, .slider, .takeback summary, .how-x):focus-visible {
+:where(.btn, .link, .seg button, .field, .crop, .slider, .takeback summary, .how-x, .switch, .voice button, .secret-mark, .secret-plain, .secret-bud, .secret-glass):focus-visible {
   outline: 2.5px solid var(--sage-deep);
   outline-offset: 3px;
 }
@@ -941,6 +949,14 @@ body::before {
   .wrap-preview {
     position: sticky;
     top: 1.5rem;
+  }
+  /* With the extras beside it there is more form than envelope, and this side
+     is taller than the screen as well. Held by its foot, all of it goes past
+     on the way down, and the button that sends it is there at the end. */
+  .wrap-grid:has(.extras) .wrap-preview {
+    top: auto;
+    bottom: 1.5rem;
+    align-self: end;
   }
 }
 .wrap-count {

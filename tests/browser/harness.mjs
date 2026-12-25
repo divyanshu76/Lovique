@@ -58,11 +58,12 @@ export async function openSite({ hosting = true } = {}) {
   };
 }
 
-export const openChrome = () =>
+/** @param {string[]} more switches of its own */
+export const openChrome = (more = []) =>
   chromium.launch({
     channel: "chrome",
     headless: true,
-    args: ["--enable-gpu", "--ignore-gpu-blocklist", "--hide-scrollbars", ...(process.platform === "win32" ? ["--use-angle=d3d11"] : [])],
+    args: ["--enable-gpu", "--ignore-gpu-blocklist", "--hide-scrollbars", ...(process.platform === "win32" ? ["--use-angle=d3d11"] : []), ...more],
   });
 
 export const PHONE = { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true };

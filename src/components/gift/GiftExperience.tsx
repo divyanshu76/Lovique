@@ -20,15 +20,20 @@
  * going back to the beginning is a matter of taking those styles off.
  */
 
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import gsap from "gsap";
 import { Envelope } from "@/components/envelope/Envelope";
 import { Letter } from "@/components/envelope/Letter";
+import { SecretReveal } from "@/components/extras/SecretReveal";
+import { VoicePlayer } from "@/components/extras/VoicePlayer";
 import { PortraitStage } from "@/components/live-preview/PortraitStage";
 import { Button, ReplayIcon } from "@/components/ui/Button";
 import { prefersStill } from "@/components/ui/motion";
 import type { PortraitHandle } from "@/hooks/usePortrait";
+import type { HiddenSecret, VoiceCard } from "@/lib/gift/extras";
 import { shown, type GiftConfig } from "@/lib/gift/types";
+import { VoiceSound } from "@/lib/voice/player";
+import { PETAL } from "@/lib/reveal/coat";
 import { TIMING } from "@/lib/typography-engine/timeline";
 
 /**
@@ -68,12 +73,17 @@ export function GiftExperience({
   gift,
   portrait,
   description,
+  secret = null,
+  voice = null,
 }: {
   gift: GiftConfig;
   /** Null when the link did not bring a photograph. Nothing takes its place. */
   portrait: PortraitHandle | null;
   /** What the picture is, for screen readers. */
   description: string;
+  /** Words hidden in the portrait. Asked for only once they are looked for. */
+  secret?: HiddenSecret | null;
+  voice?: VoiceCard | null;
 }) {
   const [run, setRun] = useState(0);
   const [phase, setPhase] = useState<Phase>("sealed");
@@ -94,13 +104,44 @@ export function GiftExperience({
    * read it running out. The only way past it: the picture turning up can end
    * the wait that this begins, and can never end the letter.
    */
+  const told = useRef(false);
   const putDown = useCallback(() => {
+    told.current = true;
     if (ready.current) {
       timeline.current?.play("on");
     } else {
       timeline.current?.pause();
       setPhase("waiting");
     }
+  }, []);
+
+  /*
+    The voice has its own clock, and the timeline below never looks at it. It
+    can go on talking while the letter is put down and the portrait gathers,
+    which is rather the point of it.
+  */
+  const src = voice?.src ?? null;
+  const sound = useMemo(() => (src ? new VoiceSound(src) : null), [src]);
+  useEffect(() => () => sound?.reset(), [sound]);
+
+  // Looking for the hidden message, which is a layer over the picture. Where
+  // that layer cannot be seen through, the picture need not be drawn.
+  const [seeking, setSeeking] = useState(false);
+  const covered = seeking && secret !== null && secret.reveal !== "lens";
+  useEffect(() => {
+    if (!covered) return;
+    sleep(true);
+    return () => sleep(false);
+  }, [covered, sleep]);
+  const seek = useCallback(() => {
+    setSeeking(true);
+    root.current?.querySelector(".gift .stage-wrap")?.scrollIntoView({ block: "center", behavior: prefersStill() ? "instant" : "smooth" });
+  }, []);
+
+  const unseek = useCallback(() => {
+    setSeeking(false);
+    // Back to where they were, once it is there again.
+    requestAnimationFrame(() => root.current?.querySelector<HTMLElement>(".secret-mark")?.focus({ preventScroll: true }));
   }, []);
 
   // Behind a sealed envelope the picture has nobody to perform for.
@@ -138,10 +179,12 @@ export function GiftExperience({
     setPhase((p) => (p === "sealed" ? "opening" : p));
   }, []);
 
+  const hasVoice = sound !== null;
   // --- opening ------------------------------------------------------------------
   useEffect(() => {
     const scope = root.current;
     if (run === 0 || !scope) return;
+    told.current = false;
     const $ = <T extends Element = HTMLElement>(s: string) => scope.querySelector<T>(s)!;
     const top = scope.getBoundingClientRect().top + window.scrollY;
     const toTop = (behavior: ScrollBehavior) => window.scrollTo({ top, behavior });
@@ -309,9 +352,14 @@ export function GiftExperience({
         .addLabel("reading")
         .to({}, { duration: readingTime(shown(gift, "letterMessage")) })
 
-        // 9 — put down, and the picture is underneath.
+        // 9 — put down, and the picture is underneath. With a voice to listen
+        // to, only they know when they have finished, so it is theirs to do.
+        // Going on from here passes this moment a second time, so it has to know
+        // whether it has been answered.
         .add(() => {
-          if (!ready.current) putDown();
+          if (told.current) return;
+          if (hasVoice) tl.pause();
+          else if (!ready.current) putDown();
         })
         .addLabel("on")
         .to("[data-letter-open], [data-on='letter']", { y: -34, autoAlpha: 0, duration: 0.7, ease: "power2.in" })
@@ -333,7 +381,7 @@ export function GiftExperience({
     };
     // `gift` is what is being opened; it does not change while it is.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [run, wipe, sleep, playFrom, putDown]);
+  }, [run, wipe, sleep, playFrom, putDown, hasVoice]);
 
   /** Whoever touches the letter is reading it, and will say when they are done. */
   const keepReading = useCallback(() => {
@@ -345,10 +393,21 @@ export function GiftExperience({
     window.scrollTo({ top: 0, behavior: "instant" });
     setPhase("sealed");
     setRun(0);
-  }, []);
+    setSeeking(false);
+    sound?.reset();
+  }, [sound]);
+
+  const listen = sound && voice ? (
+    <VoicePlayer
+      sound={sound}
+      seconds={voice.seconds}
+      peaks={voice.peaks}
+      title={gift.sender.trim() ? `In ${gift.sender.trim()}\u2019s own voice` : "In their own voice"}
+    />
+  ) : null;
 
   return (
-    <div ref={root} className="gift" data-phase={phase}>
+    <div ref={root} className="gift" data-phase={phase} data-secret={secret !== null}>
       <div className="gift-stage" data-envelope>
         <Envelope gift={gift} interactive={run === 0} onOpen={open} />
         <div data-on="open">
@@ -366,6 +425,8 @@ export function GiftExperience({
         onTouchMove={keepReading}
       >
         <Letter gift={gift} />
+        {/* Playing it is staying with the letter, by mouse or by keyboard. */}
+        {listen ? <div className="gift-voice" data-on="letter" onClickCapture={keepReading}>{listen}</div> : null}
         <div className="gift-on" data-on="letter">
           <Button
             variant="primary"
@@ -385,7 +446,24 @@ export function GiftExperience({
 
       <div className="gift-stage gift-reveal" data-portrait-stage>
         {portrait ? (
-          <PortraitStage portrait={portrait} title={shown(gift, "portraitTitle")} description={description} />
+          <PortraitStage
+            portrait={portrait}
+            title={shown(gift, "portraitTitle")}
+            description={description}
+            over={
+              !secret || phase !== "portrait" ? null : seeking ? (
+                <SecretReveal secret={secret} onClose={unseek} />
+              ) : (
+                <button type="button" className="secret-mark" onClick={seek}>
+                  <svg viewBox="-50 -50 100 100" aria-hidden="true">
+                    {[0, 72, 144, 216, 288].map((a) => <path key={a} transform={`rotate(${a})`} d={PETAL} />)}
+                    <circle r="6.5" />
+                  </svg>
+                  <span>Something is hidden here</span>
+                </button>
+              )
+            }
+          />
         ) : (
           <div className="gift-closed-card gift-no-picture">
             <h2>The photograph is not in this link.</h2>
@@ -405,6 +483,7 @@ export function GiftExperience({
               ))}
           </div>
           <p className="gift-sign">{shown(gift, "sender")}</p>
+          {listen}
           {phase === "portrait" ? (
             <div className="gift-acts">
               {!portrait ? null : state.still ? (

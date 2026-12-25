@@ -11,8 +11,12 @@
  */
 import { NextResponse } from "next/server";
 import { storageReady, putObject } from "@/lib/storage/r2";
-import { RECORD_VERSION, newObjectKey, newToken, hashManageKey, hashPasscode } from "@/lib/gift/record";
-import { writeGift } from "@/lib/gift/store";
+import { RECORD_VERSION, newCapsuleToken, newToken, hashManageKey, hashPasscode, type GiftRecord } from "@/lib/gift/record";
+import { newFileKey, removeFiles, writeGift } from "@/lib/gift/store";
+import { sniffAudio } from "@/lib/gift/audio";
+import { capsuleMaxDays, capsuleOpenDays, readCapsule } from "@/lib/gift/capsule";
+import { VOICE, readPeaks, readSecret } from "@/lib/gift/extras";
+import { lookAgain, tomorrow } from "@/lib/gift/tidy";
 import { sanitiseGift } from "@/lib/gift/types";
 import {
   allow,
@@ -32,8 +36,8 @@ import { giftLifetimeMinutes } from "@/lib/gift/lifetime";
 
 export const runtime = "nodejs";
 
-/** The photograph plus its wrapping, with room to spare and no more. */
-const MAX_BODY_BYTES = MAX_PHOTO_BYTES + 256 * 1024;
+/** The photograph, a voice and the wrapping, with room to spare and no more. */
+const MAX_BODY_BYTES = MAX_PHOTO_BYTES + VOICE.bytes + 256 * 1024;
 /** Longer than any gift anyone writes, shorter than anything worth parsing. */
 const MAX_JSON_CHARS = 8_000;
 
@@ -80,9 +84,64 @@ export async function POST(req: Request) {
   const crop = json(form.get("crop"));
   const passcode = text(form.get("passcode"), 32);
 
-  const token = newToken();
+  /*
+    The three extras. Unlike the choice of paper these are refused when they
+    are wrong, and not quietly put right: somebody whose secret was cut short,
+    or whose gift opened on the wrong day, would have to find that out from
+    the person they had given it to.
+  */
+  let secret: GiftRecord["secret"] = null;
+  if (form.has("secret")) {
+    const read = readSecret(json(form.get("secret")));
+    if (typeof read === "string") return NextResponse.json({ error: read }, { status: 400 });
+    secret = read;
+  }
+
+  const sound = form.get("voice");
+  let voice: { bytes: Uint8Array; kept: Omit<NonNullable<GiftRecord["voice"]>, "key"> } | null = null;
+  if (sound !== null) {
+    if (!(sound instanceof Blob) || sound.size === 0) {
+      return NextResponse.json({ error: "The recording is empty." }, { status: 400 });
+    }
+    if (sound.size > VOICE.bytes) {
+      return NextResponse.json({ error: "That recording is too large." }, { status: 413 });
+    }
+    const soundBytes = new Uint8Array(await sound.arrayBuffer());
+    const heard = sniffAudio(soundBytes);
+    if (!heard) {
+      return NextResponse.json({ error: "That recording is not one that can be played." }, { status: 415 });
+    }
+    // What the file says, where it says; what the browser counted, where not.
+    const seconds = heard.seconds ?? Number(form.get("voiceSeconds"));
+    if (!(seconds > 0)) {
+      return NextResponse.json({ error: "The recording is empty." }, { status: 400 });
+    }
+    // A recorder stops at the end of a breath and not on the second.
+    if (seconds > VOICE.seconds + 2) {
+      return NextResponse.json({ error: `A recording can be ${VOICE.seconds} seconds at most.` }, { status: 413 });
+    }
+    voice = {
+      bytes: soundBytes,
+      kept: { type: heard.type, seconds: Math.min(VOICE.seconds, seconds), peaks: readPeaks(json(form.get("voicePeaks"))) },
+    };
+  }
+
+  // One reading of one clock, so that no two dates can disagree. Nothing the
+  // sender's browser says about the time is consulted.
+  const made = Date.now();
+  let capsule: GiftRecord["capsule"] = null;
+  let closes = made + giftLifetimeMinutes() * 60_000;
+  if (form.has("capsule")) {
+    const read = readCapsule(json(form.get("capsule")), made);
+    if (typeof read === "string") return NextResponse.json({ error: read }, { status: 400 });
+    ({ capsule, closes } = read);
+  }
+
+  const token = capsule ? newCapsuleToken() : newToken();
   const manageKey = randomBytes(24).toString("base64url");
-  const photoKey = newObjectKey("p");
+  const photoKey = newFileKey("photo", capsule !== null);
+  const voiceKey = voice && newFileKey("voice", capsule !== null);
+  const files = [photoKey, voiceKey].filter((k): k is string => k !== null);
 
   // Charged last, for a real photograph about to be stored, so that junk
   // requests cannot use up what everybody shares.
@@ -94,43 +153,54 @@ export async function POST(req: Request) {
   }
 
   try {
-    await putObject(photoKey, bytes, type);
+    // Before the files it names, so there is no moment when they could be left
+    // behind with nothing to say that they are there.
+    if (capsule) await lookAgain(token, tomorrow(made), files);
+    // Both are waited for even if one fails: a file still on its way when the
+    // other is given up on would arrive after everything had been deleted.
+    const stored = await Promise.allSettled([
+      putObject(photoKey, bytes, type),
+      voice && voiceKey ? putObject(voiceKey, voice.bytes, voice.kept.type) : null,
+    ]);
+    for (const s of stored) if (s.status === "rejected") throw s.reason;
+    // Last. Until this is written there is no gift, only files.
+    await writeGift({
+      v: RECORD_VERSION,
+      token,
+      createdAt: new Date(made).toISOString(),
+      expiresAt: new Date(closes).toISOString(),
+      revoked: false,
+      manageHash: hashManageKey(manageKey),
+      passHash: passcode ? hashPasscode(passcode) : null,
+      social: form.get("social") === "1",
+      photo: { key: photoKey, type },
+      // The derived preview is made on demand by the opengraph route, so a
+      // gift nobody shares never has a second copy of the picture made at all.
+      preview: null,
+      // Clamped on the way in with the same rules the reader applies, so the
+      // bucket never holds a crop that the renderer would have to defend
+      // itself against later.
+      crop: sanitiseCrop(crop),
+      framing: pick(form.get("framing"), ["portrait", "square", "landscape"], DEFAULT_FRAMING),
+      colour: pick(form.get("colour"), ["warm", "colour"], "warm"),
+      gift,
+      secret,
+      voice: voice && voiceKey ? { key: voiceKey, ...voice.kept } : null,
+      capsule,
+    });
   } catch (err) {
     refund(EVERYONE);
+    await removeFiles(files);
     throw err;
   }
-
-  // One reading of one clock, so the two dates cannot disagree. Nothing the
-  // sender's browser says is consulted.
-  const made = Date.now();
-  const lasts = giftLifetimeMinutes() * 60_000;
-
-  await writeGift({
-    v: RECORD_VERSION,
-    token,
-    createdAt: new Date(made).toISOString(),
-    expiresAt: new Date(made + lasts).toISOString(),
-    revoked: false,
-    manageHash: hashManageKey(manageKey),
-    passHash: passcode ? hashPasscode(passcode) : null,
-    social: form.get("social") === "1",
-    photo: { key: photoKey, type },
-    // The derived preview is made on demand by the opengraph route, so a
-    // gift nobody shares never has a second copy of the picture made at all.
-    preview: null,
-    // Clamped on the way in with the same rules the reader applies, so the
-    // bucket never holds a crop that the renderer would have to defend
-    // itself against later.
-    crop: sanitiseCrop(crop),
-    framing: pick(form.get("framing"), ["portrait", "square", "landscape"], DEFAULT_FRAMING),
-    colour: pick(form.get("colour"), ["warm", "colour"], "warm"),
-    gift,
-  });
 
   // The manage key is returned exactly once and stored only as a hash. If
   // the sender loses it they can no longer revoke the gift, which is the
   // price of not having accounts.
-  return NextResponse.json({ token, manageKey, lasts }, { status: 201 });
+  return NextResponse.json(
+    { token, manageKey, lasts: closes - made, opensAt: capsule?.opensAt ?? null },
+    { status: 201 },
+  );
 }
 
 /**
@@ -175,6 +245,8 @@ export function OPTIONS() {
     headers: {
       "x-gift-hosting": storageReady() ? "ready" : "off",
       "x-gift-minutes": String(giftLifetimeMinutes()),
+      "x-gift-capsule-days": String(capsuleMaxDays()),
+      "x-gift-capsule-open-days": String(capsuleOpenDays()),
     },
   });
 }

@@ -9,7 +9,7 @@
  * about where it is kept reaches this component.
  */
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import dynamic from "next/dynamic";
 import { Button } from "@/components/ui/Button";
 import { GiftClosed } from "@/components/gift/GiftClosed";
@@ -19,6 +19,7 @@ import { usePortrait } from "@/hooks/usePortrait";
 import { decodePhoto, releasePhoto, type DecodedPhoto } from "@/lib/image-processing/decode";
 import type { CropTransform } from "@/lib/image-processing/sampler";
 import type { FramingId } from "@/lib/framing";
+import type { Reveal, VoiceCard } from "@/lib/gift/extras";
 import type { GiftConfig } from "@/lib/gift/types";
 import type { StyleMode } from "@/lib/typography-engine/types";
 
@@ -32,13 +33,21 @@ export function HostedGift({
   framing,
   colour,
   crop,
+  reveal,
+  voice,
 }: {
   token: string;
   gift: GiftConfig;
   framing: FramingId;
   colour: StyleMode;
   crop: CropTransform;
+  /** There is a hidden message, found this way. What it says is not here. */
+  reveal: Reveal | null;
+  voice: Omit<VoiceCard, "src"> | null;
 }) {
+  const at = `/api/gift/${encodeURIComponent(token)}`;
+  const secret = useMemo(() => reveal && { reveal, load: () => fetchSecret(`${at}/secret`) }, [reveal, at]);
+  const card = useMemo(() => voice && { ...voice, src: `${at}/voice` }, [voice, at]);
   const [photo, setPhoto] = useState<DecodedPhoto | null>(null);
   // Gone and unreachable are different things to be told. One is final; the
   // other is a train going through a tunnel.
@@ -120,7 +129,19 @@ export function HostedGift({
         gift={gift}
         portrait={portrait}
         description="A photograph redrawn entirely out of the words “I love you” in many languages."
+        secret={secret}
+        voice={card}
       />
     </div>
+  );
+}
+
+async function fetchSecret(url: string): Promise<string> {
+  const res = await fetch(url, { cache: "no-store" }).catch(() => null);
+  if (res?.ok) return ((await res.json()) as { message: string }).message;
+  throw new Error(
+    res?.status === 410 || res?.status === 404
+      ? "This gift has closed, and its message with it."
+      : "The message did not arrive. The connection may have dropped.",
   );
 }

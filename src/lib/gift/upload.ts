@@ -12,6 +12,8 @@ import type { DecodedPhoto } from "@/lib/image-processing/decode";
 import type { CropTransform } from "@/lib/image-processing/sampler";
 import type { FramingId } from "@/lib/framing";
 import type { GiftConfig } from "./types";
+import { SEND_LIMIT, VOICE, readSecret, type Extras } from "./extras";
+import { momentOf } from "./when";
 import type { StyleMode } from "@/lib/typography-engine/types";
 
 /** Plenty for a portrait the engine samples down anyway. */
@@ -29,9 +31,11 @@ export async function encodeForUpload(photo: DecodedPhoto): Promise<Blob> {
   if (!ctx) throw new Error("This browser cannot prepare the photograph.");
   ctx.drawImage(photo.bitmap as CanvasImageSource, 0, 0, w, h);
 
-  const blob = await new Promise<Blob | null>((resolve) => {
-    canvas.toBlob(resolve, "image/webp", 0.9);
-  });
+  const as = (type: string) => new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, type, 0.9));
+  let blob = await as("image/webp");
+  // Safari cannot write WebP, and hands back a PNG several times the size
+  // without a word. A photograph that size may not leave room for a voice.
+  if (blob?.type !== "image/webp") blob = (await as("image/jpeg")) ?? blob;
   if (!blob) throw new Error("This browser cannot prepare the photograph.");
   return blob;
 }
@@ -45,14 +49,39 @@ export interface SentGift extends HostedGiftResult {
   /** When it closes, by this device's clock. For telling the sender, no more:
       the server keeps its own time and never asks for this one. */
   until: number;
+  /** The moment it opens and where that was meant, if it is sealed until then. */
+  sealed: { opens: number; zone: string } | null;
   /** What was wrapped. A link goes on opening this, whatever is changed since. */
   photo: DecodedPhoto;
   wrapping: string;
 }
 
 /** Everything but the photograph, as one thing that can be compared. */
-export const wrappingOf = (o: Pick<HostOptions, "gift" | "crop" | "framing" | "colour">) =>
-  JSON.stringify([o.gift, o.crop, o.framing, o.colour]);
+export const wrappingOf = (o: Pick<HostOptions, "gift" | "crop" | "framing" | "colour" | "extras">) => {
+  const { secret, voice, capsule } = o.extras;
+  // What is switched off was not sent, so changing it changes nothing.
+  return JSON.stringify([
+    o.gift, o.crop, o.framing, o.colour,
+    secret.on && secret, voice.on && voice.recording?.url, capsule.on && capsule,
+  ]);
+};
+
+/** What still has to be done before these can be sent, in words, or null. */
+export function unready({ secret, voice, capsule }: Extras, maxDays: number, now = Date.now()): string | null {
+  if (secret.on) {
+    const read = secret.message.trim() ? readSecret(secret) : "Write the hidden message first, or switch it off.";
+    if (typeof read === "string") return read;
+  }
+  if (voice.on && !voice.recording) return "Record your voice first, or switch it off.";
+  if (capsule.on) {
+    if (!capsule.date) return "Choose the day it opens, or switch the waiting off.";
+    const when = momentOf(capsule.date, capsule.time, capsule.zone);
+    if (!when.ok) return when.why === "skipped" ? "The clocks go forward that night, and that time never happens. Choose one an hour later." : "Choose a date and a time for it to open.";
+    if (when.ms < now + 60_000) return "Choose a time that is still to come.";
+    if (when.ms > now + maxDays * 86_400_000) return `A gift can be sealed for ${maxDays} days at most.`;
+  }
+  return null;
+}
 
 export interface HostOptions {
   photo: DecodedPhoto;
@@ -62,6 +91,7 @@ export interface HostOptions {
   colour: StyleMode;
   passcode: string;
   social: boolean;
+  extras: Extras;
 }
 
 export async function hostGift(opts: HostOptions): Promise<SentGift> {
@@ -74,13 +104,39 @@ export async function hostGift(opts: HostOptions): Promise<SentGift> {
   body.set("social", opts.social ? "1" : "0");
   if (opts.passcode) body.set("passcode", opts.passcode);
 
+  const { secret, voice, capsule } = opts.extras;
+  if (secret.on) body.set("secret", JSON.stringify({ message: secret.message, reveal: secret.reveal }));
+  if (voice.on && voice.recording) {
+    const { blob, seconds, peaks } = voice.recording;
+    if (blob.size > VOICE.bytes) throw new Error("That recording is too large to send. Try a shorter one.");
+    body.set("voice", blob, "voice");
+    body.set("voiceSeconds", seconds.toFixed(2));
+    body.set("voicePeaks", JSON.stringify(peaks));
+    if (blob.size + (body.get("photo") as Blob).size > SEND_LIMIT) {
+      throw new Error("The photograph and the recording are too large to send together. Try a shorter recording.");
+    }
+  }
+  if (capsule.on) {
+    // The day, the time and the place, as they were chosen. Which moment that
+    // is, the server works out for itself.
+    const { date, time, zone, note } = capsule;
+    body.set("capsule", JSON.stringify({ date, time, zone, note }));
+  }
+
   const res = await fetch("/api/gift", { method: "POST", body });
   if (!res.ok) {
     const said = (await res.json().catch(() => null)) as { error?: string } | null;
     throw new Error(said?.error ?? "The gift could not be sent.");
   }
-  const { token, manageKey, lasts } = (await res.json()) as HostedGiftResult & { lasts: number };
-  return { token, manageKey, until: Date.now() + lasts, photo: opts.photo, wrapping: wrappingOf(opts) };
+  const { token, manageKey, lasts, opensAt } = (await res.json()) as HostedGiftResult & { lasts: number; opensAt: string | null };
+  return {
+    token,
+    manageKey,
+    until: Date.now() + lasts,
+    sealed: opensAt ? { opens: Date.parse(opensAt), zone: capsule.zone } : null,
+    photo: opts.photo,
+    wrapping: wrappingOf(opts),
+  };
 }
 
 /**
@@ -94,21 +150,33 @@ export function readWithdrawalKey(text: string): HostedGiftResult | null {
   return m ? { token: m[1], manageKey: m[2] } : null;
 }
 
-export async function revokeHosted(token: string, manageKey: string): Promise<void> {
+/** Closes it. True if its files went too, false if they will be cleared later. */
+export async function revokeHosted(token: string, manageKey: string): Promise<boolean> {
   const res = await fetch(`/api/gift/${encodeURIComponent(token)}`, {
     method: "DELETE",
     headers: { "x-manage-key": manageKey },
   });
   if (!res.ok) throw new Error("That gift could not be withdrawn.");
+  return ((await res.json()) as { deleted?: boolean }).deleted !== false;
 }
 
-/** How many minutes a gift sent from here stays open, or 0 if none can be sent. */
-export async function hostingMinutes(): Promise<number> {
+export interface HostingTerms {
+  /** How long an ordinary gift stays open, or 0 if none can be sent from here. */
+  minutes: number;
+  /** How far ahead one can be sealed, and how long it stays open after. */
+  maxDays: number;
+  openDays: number;
+}
+
+/** What this deployment can do, asked before any of it is offered. */
+export async function hostingTerms(): Promise<HostingTerms> {
+  const none = { minutes: 0, maxDays: 0, openDays: 0 };
   try {
-    const res = await fetch("/api/gift", { method: "OPTIONS" });
-    if (res.headers.get("x-gift-hosting") !== "ready") return 0;
-    return Number(res.headers.get("x-gift-minutes")) || 0;
+    const { headers } = await fetch("/api/gift", { method: "OPTIONS" });
+    if (headers.get("x-gift-hosting") !== "ready") return none;
+    const n = (name: string) => Number(headers.get(name)) || 0;
+    return { minutes: n("x-gift-minutes"), maxDays: n("x-gift-capsule-days"), openDays: n("x-gift-capsule-open-days") };
   } catch {
-    return 0;
+    return none;
   }
 }

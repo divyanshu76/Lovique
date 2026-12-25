@@ -10,12 +10,21 @@ export async function openBucket(port = 0) {
   /** @type {Map<string, { type: string, bytes: Buffer }>} */
   const kept = new Map();
   let down = false;
+  /** @type {(method: string, key: string) => boolean} */
+  let breaks = () => false;
   const server = http.createServer((req, res) => {
     const key = decodeURIComponent(req.url.split("?")[0]).split("/").slice(2).join("/");
     const parts = [];
     req.on("data", (d) => parts.push(d));
     req.on("end", () => {
       if (down) return res.writeHead(403).end("<Error><Code>AccessDenied</Code></Error>");
+      if (breaks(req.method, key)) return res.writeHead(403).end("<Error><Code>AccessDenied</Code></Error>");
+      const query = new URL(req.url, "http://x").searchParams;
+      if (req.method === "GET" && query.get("list-type") === "2") {
+        const found = [...kept.keys()].filter((k) => k.startsWith(query.get("prefix") ?? "")).sort().slice(0, Number(query.get("max-keys") ?? 1000));
+        return res.writeHead(200, { "content-type": "application/xml" }).end(
+          `<?xml version="1.0"?><ListBucketResult><IsTruncated>false</IsTruncated>${found.map((k) => `<Contents><Key>${k}</Key></Contents>`).join("")}</ListBucketResult>`);
+      }
       if (req.method === "PUT") {
         const chunked = /aws-chunked/.test(req.headers["content-encoding"] ?? "");
         const bytes = Buffer.concat(parts);
@@ -39,6 +48,8 @@ export async function openBucket(port = 0) {
     url: `http://127.0.0.1:${server.address().port}`,
     keys: (prefix) => [...kept.keys()].filter((k) => k.startsWith(prefix)),
     fail: (on) => void (down = on),
+    /** Refuse only some of what is asked. No argument puts it right again. */
+    breakOn: (/** @type {(method: string, key: string) => boolean} */ when = () => false) => void (breaks = when),
     close: () => {
       server.closeAllConnections();
       return new Promise((r) => server.close(r));

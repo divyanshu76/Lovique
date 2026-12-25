@@ -31,8 +31,10 @@ export const alt = "A letter is waiting for you";
 export default async function Image({ params }: { params: Promise<{ token: string }> }) {
   const { token } = await params;
   const record = storageReady() ? await readGift(token) : null;
-  const open = record && giftState(record) === "ok";
-  const who = open && record.social ? record.gift.recipient.trim() : "";
+  const state = giftState(record);
+  // A sealed one may say whose it is. That is what the sender agreed to, and
+  // it is all that is said.
+  const who = record && (state === "ok" || state === "locked") && record.social ? record.gift.recipient.trim() : "";
 
   return new ImageResponse(
     (

@@ -1,7 +1,7 @@
 /** Trying the passcode. Slow on purpose, and counted. */
 import { NextResponse } from "next/server";
-import { readGift, safeToken } from "@/lib/gift/store";
-import { giftState, passcodeMatches } from "@/lib/gift/record";
+import { readGift } from "@/lib/gift/store";
+import { giftState, passcodeMatches, safeToken } from "@/lib/gift/record";
 import { allow, boundedForm, forAll, forOne, refund } from "@/lib/gift/guard";
 import { grantPass } from "@/lib/gift/unlock";
 
@@ -39,7 +39,8 @@ export async function POST(req: Request, ctx: { params: Promise<{ token: string 
   const record = await readGift(token);
   const state = giftState(record);
   if (state === "expired") return NextResponse.json({ error: "This gift has expired." }, { status: 410 });
-  if (!record || state !== "ok" || !record.passHash) {
+  // A capsule can be unlocked before it opens: what that shows is the wait.
+  if (!record || (state !== "ok" && state !== "locked") || !record.passHash) {
     return NextResponse.json({ error: "No." }, { status: 404 });
   }
   if (typeof pass !== "string") {
