@@ -82,11 +82,24 @@ export const entryOf = (id: unknown): Entry | null => CATALOGUE.find((e) => e.id
 
 /** What a licence lets this site do with one of the films' songs. */
 export interface Terms {
+  /** As whoever owns it has them, which is a better word than ours. */
+  title: string;
+  film: string;
+  by: string;
   seconds: number;
   sync: boolean;
   /** The only countries it may be heard in. Absent, it may be heard anywhere. */
   where?: readonly string[];
-  cover?: string;
+  /** Where its artwork is, if there is leave to show that. */
+  art?: string;
+}
+
+/** A song as it was agreed on, where it was, and as it is listed here otherwise. */
+export function asAgreed(entry: Entry, licensed: Readonly<Record<string, Terms>>): Entry {
+  const terms = entry.film && Object.hasOwn(licensed, entry.id) ? licensed[entry.id] : null;
+  if (!terms) return entry;
+  const { title, film, by, art } = terms;
+  return { ...entry, title, film, by, cover: art ? { ...entry.cover, art } : entry.cover };
 }
 
 /** Whether a song can be heard and kept in a video, and where it is if it can. */

@@ -6,9 +6,7 @@
  */
 import { after, afterEach, before, test } from "node:test";
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
-import { readFileSync } from "node:fs";
-import { DESKTOP, PHONE, openChrome, openSite, uniquePhoto, wrap } from "./harness.mjs";
+import { ART, DESKTOP, KNOWN, PHONE, PLAY, license, openChrome, openSite, uniquePhoto, wrap } from "./harness.mjs";
 import { WIDTHS, byThrees, crowd, crowded, deck, keep, listening, overflow, playing, sound } from "./people.mjs";
 
 let site, chrome, photo;
@@ -23,26 +21,15 @@ after(async () => {
 });
 let minutes = 0;
 afterEach(async () => {
-  site.bucket.kept.delete("music/library.json");
+  site.bucket.songs.clear();
   site.later((minutes += 1)); // what the server remembers of the library is old by then
   await leave();
 });
 
-const PLAY = ["host", "stream", "commercial"];
-const TWENTY = Object.keys(JSON.parse(readFileSync(new URL("../../production/music/recordings.json", import.meta.url), "utf8")).songs);
-/** As if leave had been given: a tone in place of each song, and an agreement with nobody. */
-function agree(what) {
-  const bytes = Buffer.from(sound("tagged.mp3"));
-  const said = Object.entries(what).map(([id, allows]) => {
-    site.bucket.kept.set(`music/library/${id}`, { type: "x", bytes });
-    const from = { holder: "Test", reference: "T", allows };
-    return [id, {
-      isrc: "ZZTST2600001",
-      file: { type: "audio/mpeg", seconds: 6, bytes: bytes.length, sha256: createHash("sha256").update(bytes).digest("hex") },
-      recording: from, works: [from], where: "world", from: "2020-01-01", until: "no end", checked: { by: "Test", on: "2020-01-01" },
-    }];
-  });
-  site.bucket.kept.set("music/library.json", { type: "x", bytes: Buffer.from(JSON.stringify(Object.fromEntries(said))) });
+const TWENTY = Object.keys(KNOWN);
+/** As if leave had been given for these songs. */
+function agree(what, art) {
+  for (const [id, allows] of Object.entries(what)) license(site.bucket, id, allows, art);
   site.later((minutes += 1));
 }
 
@@ -338,10 +325,29 @@ test("with leave for all twenty, every one plays on the same record player", asy
   assert.equal(heard.length, 20);
 });
 
+test("its own artwork is on the card and the record, and the drawn one where it does not come", async () => {
+  agree({ kesariya: PLAY }, ART);
+  const { page } = await atTable(DESKTOP);
+  await shelf(page);
+  const card = page.locator('.song[data-can="true"]', { hasText: "Kesariya" });
+  const shown = (within) => page.waitForFunction((s) => document.querySelector(s)?.naturalWidth > 0, `${within} img.song-art`, { timeout: 8000 });
+  await shown('.song[data-can="true"]');
+  await card.locator(".song-card").click();
+  await at(page, "playing");
+  await shown(".vinyl-label");
+  assert.match(await page.locator(".vinyl-label img").getAttribute("src"), /^\/api\/music\/kesariya\/cover\?/);
+  keep("player-artwork", await page.screenshot());
+
+  const { page: other } = await atTable(DESKTOP);
+  await other.route("**/cover?*", (r) => r.fulfill({ status: 404 }));
+  await shelf(other);
+  await other.locator('.song[data-can="true"]', { hasText: "Kesariya" }).locator("svg.song-art").waitFor();
+});
+
 test("a song for some countries says so before it is chosen", async () => {
   agree({ kesariya: PLAY });
   const { page } = await atTable(PHONE);
-  await page.route("**/api/music", (r) => r.fulfill({ json: { licensed: { kesariya: { seconds: 6, sync: false, where: ["IN", "NP"] } } } }));
+  await page.route("**/api/music", (r) => r.fulfill({ json: { licensed: { kesariya: { title: "Kesariya", film: "Brahmāstra", by: "Arijit Singh", seconds: 6, sync: false, where: ["IN", "NP"] } } } }));
   await shelf(page);
   await page.locator('.song[data-can="true"]', { hasText: "Kesariya" }).locator(".song-card").click();
   await page.getByText("This song can only be played in India and Nepal. Opened anywhere else, your gift will have no music.").waitFor();

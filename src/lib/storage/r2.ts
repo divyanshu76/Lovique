@@ -35,15 +35,35 @@ const BUCKET = process.env.R2_BUCKET;
 */
 const ENDPOINT = process.env.R2_ENDPOINT;
 
-/** True when all four variables are present. Nothing guesses a default. */
-export function storageReady(): boolean {
-  return Boolean(ACCOUNT && KEY && SECRET && BUCKET);
+export interface Store { bucket?: string; key?: string; secret?: string }
+
+/** What people make: their photographs, voices, songs and letters. */
+const GIFTS: Store = { bucket: BUCKET, key: KEY, secret: SECRET };
+
+/**
+ * The songs somebody has given leave to play, in a bucket of their own.
+ *
+ * Apart from the gifts in every way: no rule that clears gifts out can reach
+ * it, and its key opens nothing else. That key only has to read, and nothing in
+ * this app writes there: what puts and deletes below takes no store.
+ */
+export const LIBRARY: Store = {
+  bucket: process.env.R2_MUSIC_BUCKET,
+  key: process.env.R2_MUSIC_ACCESS_KEY_ID,
+  secret: process.env.R2_MUSIC_SECRET_ACCESS_KEY,
+};
+
+/** True when everything a store needs is present. Nothing guesses a default. */
+export function storageReady(store: Store = GIFTS): boolean {
+  if (store !== GIFTS && store.bucket === BUCKET) return false;
+  return Boolean(ACCOUNT && store.key && store.secret && store.bucket);
 }
 
-let client: S3Client | null = null;
+const clients = new Map<Store, S3Client>();
 
-function s3(): S3Client {
-  if (!storageReady()) {
+function s3(store: Store = GIFTS): S3Client {
+  let client = clients.get(store);
+  if (!storageReady(store)) {
     throw new Error("R2 is not configured on this deployment.");
   }
   client ??= new S3Client({
@@ -52,8 +72,9 @@ function s3(): S3Client {
     endpoint: ENDPOINT || `https://${ACCOUNT}.r2.cloudflarestorage.com`,
     // R2 addresses buckets by path, not by subdomain.
     forcePathStyle: true,
-    credentials: { accessKeyId: KEY!, secretAccessKey: SECRET! },
+    credentials: { accessKeyId: store.key!, secretAccessKey: store.secret! },
   });
+  clients.set(store, client);
   return client;
 }
 
@@ -75,9 +96,9 @@ export async function putObject(
   );
 }
 
-export async function getObject(key: string): Promise<Uint8Array | null> {
+export async function getObject(key: string, store = GIFTS): Promise<Uint8Array | null> {
   try {
-    const out = await s3().send(new GetObjectCommand({ Bucket: BUCKET, Key: key }));
+    const out = await s3(store).send(new GetObjectCommand({ Bucket: store.bucket, Key: key }));
     if (!out.Body) return null;
     return new Uint8Array(await out.Body.transformToByteArray());
   } catch (err) {
@@ -87,9 +108,9 @@ export async function getObject(key: string): Promise<Uint8Array | null> {
 }
 
 /** How large it is, without fetching it. Null if it is not there. */
-export async function sizeOf(key: string): Promise<number | null> {
+export async function sizeOf(key: string, store = GIFTS): Promise<number | null> {
   try {
-    return (await s3().send(new HeadObjectCommand({ Bucket: BUCKET, Key: key }))).ContentLength ?? null;
+    return (await s3(store).send(new HeadObjectCommand({ Bucket: store.bucket, Key: key }))).ContentLength ?? null;
   } catch (err) {
     if (missing(err)) return null;
     throw err;
@@ -105,9 +126,9 @@ export async function deleteObject(key: string): Promise<void> {
 }
 
 /** The first `most` keys under a prefix, in the bucket's own (alphabetical) order. */
-export async function listKeys(prefix: string, most: number, after?: string): Promise<string[]> {
-  const out = await s3().send(
-    new ListObjectsV2Command({ Bucket: BUCKET, Prefix: prefix, MaxKeys: most, StartAfter: after }),
+export async function listKeys(prefix: string, most: number, after?: string, store = GIFTS): Promise<string[]> {
+  const out = await s3(store).send(
+    new ListObjectsV2Command({ Bucket: store.bucket, Prefix: prefix, MaxKeys: most, StartAfter: after }),
   );
   return (out.Contents ?? []).flatMap((o) => (o.Key ? [o.Key] : []));
 }

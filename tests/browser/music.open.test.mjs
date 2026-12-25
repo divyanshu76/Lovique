@@ -5,7 +5,7 @@
  */
 import { after, afterEach, before, test } from "node:test";
 import assert from "node:assert/strict";
-import { DESKTOP, PHONE, openChrome, openSite, uniquePhoto } from "./harness.mjs";
+import { ART, DESKTOP, PHONE, PLAY, license, openChrome, openSite, uniquePhoto } from "./harness.mjs";
 import { WIDTHS, byThrees, crowd, crowded, deck, keep, listening, overflow, playing, sound } from "./people.mjs";
 
 let site, chrome, mine;
@@ -24,12 +24,12 @@ afterEach(async () => {
 });
 
 let n = 0;
-async function send({ own = false, voice = false, capsule, passcode, gift = {} } = {}) {
+async function send({ own = false, track = "first-rain", voice = false, capsule, passcode, gift = {} } = {}) {
   const body = new FormData();
   body.set("photo", new Blob([mine.buffer]), "photo.png");
   body.set("gift", JSON.stringify({ recipient: "Mira", sender: "Dev", letterMessage: "You are the best part.", ...gift }));
   if (own) { body.set("music", JSON.stringify({ title: "Evening Walk", mine: true })); body.set("song", new Blob([sound("tagged.mp3")]), "song"); }
-  else body.set("music", JSON.stringify({ track: "first-rain" }));
+  else body.set("music", JSON.stringify({ track }));
   if (voice) body.set("voice", new Blob([sound("whole.mp4")]), "voice");
   if (capsule) body.set("capsule", JSON.stringify(capsule));
   if (passcode) body.set("passcode", passcode);
@@ -93,6 +93,19 @@ test("it begins with the letter, not before, and goes on over the portrait", asy
   await her.page.getByRole("button", { name: /again/i }).last().click();
   assert.deepEqual(await playing(her.page), []);
   assert.deepEqual(her.wrong, []);
+});
+
+test("a licensed song plays in the gift, from the library, with its artwork on the record", async () => {
+  license(site.bucket, "kesariya", PLAY, ART);
+  const her = await given(await send({ track: "kesariya" }), DESKTOP);
+  await toLetter(her.page);
+  await at(her.page, "playing");
+  assert.match((await playing(her.page)).join(), /^\/api\/gift\/[^/]+\/music$|^\/api\/music\/kesariya$/);
+  await toPortrait(her.page);
+  await her.page.locator(".gift-words .tt").scrollIntoViewIfNeeded();
+  await her.page.waitForFunction(() => document.querySelector(".gift-words .vinyl-label img")?.naturalWidth > 0, null, { timeout: 8000 });
+  keep("gift-licensed", await her.page.screenshot());
+  assert.deepEqual([her.wrong, site.bucket.refused], [[], []]);
 });
 
 test("where the browser says no it asks once, and waits to be pressed", async () => {

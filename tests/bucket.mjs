@@ -3,21 +3,39 @@
  *
  * For tests only. It lets every part of hosting be exercised, including the
  * parts that go wrong, without a real bucket or anybody's credentials.
+ *
+ * The bucket called "songs" is a second one, as in life: another key opens it,
+ * neither key opens the other's, and it can be read and not written.
  */
 import http from "node:http";
 
+/** What the app is told, for the bucket of songs. */
+export const SONGS = { R2_MUSIC_BUCKET: "songs", R2_MUSIC_ACCESS_KEY_ID: "reader", R2_MUSIC_SECRET_ACCESS_KEY: "reader" };
+
 export async function openBucket(port = 0) {
   /** @type {Map<string, { type: string, bytes: Buffer }>} */
-  const kept = new Map();
+  const gifts = new Map();
+  /** @type {Map<string, { type: string, bytes: Buffer }>} */
+  const songs = new Map();
+  /** Everything that was asked of the songs, and everything turned away. */
+  const asked = [], refused = [];
   let down = false;
   /** @type {(method: string, key: string) => boolean} */
   let breaks = () => false;
   const server = http.createServer((req, res) => {
-    const key = decodeURIComponent(req.url.split("?")[0]).split("/").slice(2).join("/");
+    const [, name, ...rest] = decodeURIComponent(req.url.split("?")[0]).split("/");
+    const key = rest.join("/");
+    const kept = name === "songs" ? songs : gifts;
+    const reader = /Credential=reader\//.test(req.headers.authorization ?? "");
+    if (kept === songs) asked.push(`${req.method} ${key}`);
     const parts = [];
     req.on("data", (d) => parts.push(d));
     req.on("end", () => {
       if (down) return res.writeHead(403).end("<Error><Code>AccessDenied</Code></Error>");
+      if (reader !== (kept === songs) || (reader && !["GET", "HEAD"].includes(req.method))) {
+        refused.push(`${req.method} ${name}/${key}`);
+        return res.writeHead(403).end("<Error><Code>AccessDenied</Code></Error>");
+      }
       if (breaks(req.method, key)) return res.writeHead(403).end("<Error><Code>AccessDenied</Code></Error>");
       const query = new URL(req.url, "http://x").searchParams;
       if (req.method === "GET" && query.get("list-type") === "2") {
@@ -44,9 +62,12 @@ export async function openBucket(port = 0) {
   });
   await new Promise((r) => server.listen(port, "127.0.0.1", r));
   return {
-    kept,
+    kept: gifts,
+    songs,
+    asked,
+    refused,
     url: `http://127.0.0.1:${server.address().port}`,
-    keys: (prefix) => [...kept.keys()].filter((k) => k.startsWith(prefix)),
+    keys: (prefix) => [...gifts.keys()].filter((k) => k.startsWith(prefix)),
     fail: (on) => void (down = on),
     /** Refuse only some of what is asked. No argument puts it right again. */
     breakOn: (/** @type {(method: string, key: string) => boolean} */ when = () => false) => void (breaks = when),

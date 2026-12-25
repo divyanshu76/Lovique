@@ -19,7 +19,7 @@ import { VOICE, readPeaks, readSecret } from "@/lib/gift/extras";
 import { lookAgain, tomorrow } from "@/lib/gift/tidy";
 import { sanitiseGift } from "@/lib/gift/types";
 import { entryOf, standingOf } from "@/lib/music/catalogue";
-import { licences, placeOf } from "@/lib/music/library";
+import { openTerms, placeOf } from "@/lib/music/library";
 import { MUSIC } from "@/lib/music/song";
 import { withoutTags } from "@/lib/music/tags";
 import {
@@ -231,7 +231,7 @@ async function readSong(raw: unknown, file: FormDataEntryValue | null, place: st
   if (file === null) {
     const entry = entryOf(said.track);
     if (!entry) return no("That song is not one we know.", 400);
-    if (standingOf(entry, entry.film ? await licences(place) : {}).can !== "play") return no("That song cannot be played here yet. Choose another.", 409);
+    if (standingOf(entry, entry.film ? await openTerms(place) : {}).can !== "play") return no("That song cannot be played here yet. Choose another.", 409);
     return { music: { kind: "track" as const, id: entry.id }, song: null };
   }
   if (!(file instanceof Blob) || file.size === 0) return no("The song is empty.", 400);

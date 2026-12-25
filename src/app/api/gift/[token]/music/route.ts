@@ -10,7 +10,7 @@ import { NextResponse } from "next/server";
 import { getObject } from "@/lib/storage/r2";
 import { openGift, refuse } from "@/lib/gift/access";
 import { sendSound } from "@/lib/gift/stream";
-import { licensedSound, placeOf } from "@/lib/music/library";
+import { licensedFile, placeOf } from "@/lib/music/library";
 
 export const runtime = "nodejs";
 
@@ -21,7 +21,7 @@ export async function GET(req: Request, ctx: { params: Promise<{ token: string }
   const { music } = record;
   if (!music) return refuse(404);
   if (music.kind !== "own") {
-    const sound = await licensedSound(music.id, placeOf(req.headers));
+    const sound = await licensedFile(music.id, "audio", placeOf(req.headers));
     return sound ? sendSound(req, sound.bytes, sound.type) : refuse(404);
   }
   const bytes = await getObject(music.key);

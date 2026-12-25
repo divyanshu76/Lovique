@@ -14,8 +14,8 @@ import { readGift } from "@/lib/gift/store";
 import { giftState, type GiftRecord } from "@/lib/gift/record";
 import { holdsPass } from "@/lib/gift/unlock";
 import { storageReady } from "@/lib/storage/r2";
-import { entryOf, standingOf } from "@/lib/music/catalogue";
-import { licences, placeOf } from "@/lib/music/library";
+import { entryOf } from "@/lib/music/catalogue";
+import { openTerms, placeOf } from "@/lib/music/library";
 import { PLAIN_COVER, songOf, type Soundtrack } from "@/lib/music/song";
 import { HostedGift } from "@/components/gift/HostedGift";
 import { GiftClosed } from "@/components/gift/GiftClosed";
@@ -84,8 +84,7 @@ async function soundtrackOf({ music, token, gift }: GiftRecord): Promise<Soundtr
   }
   const entry = entryOf(music.id);
   if (!entry) return null;
-  const all = entry.film ? await licences(placeOf(await headers())) : {};
-  const track = songOf(entry, standingOf(entry, all), all[entry.id]?.cover)?.track;
+  const track = songOf(entry, entry.film ? await openTerms(placeOf(await headers())) : {})?.track;
   // Leave to play it may have ended since, or not be for where they are. Then there is no song, and the rest is as it was.
   return track ? (entry.own ? track : { ...track, src }) : null;
 }

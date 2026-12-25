@@ -10,7 +10,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/Button";
-import { CATALOGUE, MOODS, matches, standingOf, type Entry, type Mood, type Terms } from "@/lib/music/catalogue";
+import { CATALOGUE, MOODS, asAgreed, matches, type Entry, type Mood, type Terms } from "@/lib/music/catalogue";
 import { ACCEPT, SongError, letGo, mayNotTravel, songFrom } from "@/lib/music/device";
 import { MusicSound } from "@/lib/music/player";
 import { MUSIC, songOf, type Song } from "@/lib/music/song";
@@ -112,8 +112,9 @@ export function SongLibrary({ value, listen, onUse, onClose }: {
     heading.current?.focus({ preventScroll: true });
   }, [onDeck]);
 
-  const songFor = useCallback((e: Entry) => songOf(e, standingOf(e, licensed), licensed[e.id]?.cover), [licensed]);
-  const ready = useMemo(() => CATALOGUE.filter((e) => songFor(e)), [songFor]);
+  const songFor = useCallback((e: Entry) => songOf(e, licensed), [licensed]);
+  const all = useMemo(() => CATALOGUE.map((e) => asAgreed(e, licensed)), [licensed]);
+  const ready = useMemo(() => all.filter((e) => songFor(e)), [all, songFor]);
   const here = player?.song.from === "library" ? ready.findIndex((e) => e.id === player.song.id) : -1;
   /** On to the next record. If the last was playing, so is this one. */
   const step = (by: number) => {
@@ -150,7 +151,7 @@ export function SongLibrary({ value, listen, onUse, onClose }: {
     shut();
   };
 
-  const shown = CATALOGUE.filter((e) => (!mood || e.moods.includes(mood)) && matches(e, asked));
+  const shown = all.filter((e) => (!mood || e.moods.includes(mood)) && matches(e, asked));
   const playable = shown.filter((e) => ready.includes(e));
   const named = shown.filter((e) => !ready.includes(e));
   const file = player?.song.from === "device";
@@ -169,7 +170,7 @@ export function SongLibrary({ value, listen, onUse, onClose }: {
           aria-expanded={song ? undefined : open}
           onClick={() => (song ? play(song).sound.toggle() : setTold(open ? null : e.id))}
         >
-          <span className="song-sleeve"><SongCover cover={song?.track.cover ?? e.cover} /></span>
+          <span className="song-sleeve"><SongCover cover={e.cover} /></span>
           <span className="song-words">
             <span className="song-title">{e.title}</span>
             <span className="song-film">{e.film ?? "A LOVIQUE original"}</span>

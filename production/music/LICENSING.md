@@ -14,7 +14,7 @@ A film song is two properties: the **recording**, which the label has, and the *
 which may be with the label, a publisher, or the writers' society, IPRS. Leave for one is no leave
 for the other. Both have to allow each of these:
 
-| Use | In plain words | In `library.json` |
+| Use | In plain words | In `song.json` |
 | --- | --- | --- |
 | Hosting | keep a copy on our private storage | `host` |
 | Streaming | send it, when they ask, to someone previewing it or opening a gift | `stream` |
@@ -23,6 +23,12 @@ for the other. Both have to allow each of these:
 
 The first three make a song playable. The fourth is separate, usually costs more, and may be
 refused: the song then plays in the gift and is never offered for the video.
+
+**The artwork is a third property**, and is optional. The film's or album's cover may only be shown
+with leave of its own to host it, show it (`show`) and do so on a commercial website. The label may
+not be the one that can give it, because the studio often has the poster and somebody else the
+photograph. Without it the song keeps the picture that was drawn for it here, which needs nobody's
+leave.
 
 Get these in the agreement as well:
 
@@ -33,6 +39,8 @@ Get these in the agreement as well:
 - [ ] leave to **cut** it to a length you name, and to fade it
 - [ ] that the label answers for the singers' and writers' shares, or a list of who else to pay
 - [ ] the recording itself, from them: M4A or MP3, 4 MB at the most. Ninety seconds is plenty
+- [ ] if you want the artwork: the picture from them, square, 600 pixels or more a side and 300 KB at the
+      most, and who can license it
 - [ ] a signature from someone who may sign. In India a licence has to be
       [in writing](https://copyright.gov.in/Copyright_Act_1957/chapter_vi.html), so an email saying
       "fine" from someone in the office is not one
@@ -41,8 +49,6 @@ What is **not** enough: buying the song, a Spotify or YouTube subscription, cred
 YouTube or Instagram licence, or a PPL or IPRS licence for a shop or an event. There is also no
 automatic licence to fall back on. The Bombay High Court has held that the statutory one, section
 31D, [does not reach on-demand streaming](https://www.scconline.com/blog/post/2023/10/05/statutory-licenses-section-31d-restricted-to-traditional-radio-television-broadcasting-bombay-hc/).
-
-The drawn covers need nobody's leave. The films' posters and stills would, and are not used.
 
 ## Whom to ask, and the checklist
 
@@ -55,16 +61,16 @@ halves itself. T-Series is the one that matters most, with eight of the twenty.
 
 **Where to ask:** the [contact page](https://www.tseries.com/contact-us) has a desk for "Mobile & Digital Platforms" licences and one for "International Publishing & Sync (Digital platform)". Write to both in one message. The retail licence on their site is for shops and does not cover this.
 
-| Song | Owners confirmed | Recording: play | Words and tune: play | Both: video | Countries and dates | File received | Read by a lawyer |
-| --- | :-: | :-: | :-: | :-: | :-: | :-: | :-: |
-| Tum Hi Ho (`tum-hi-ho`) | ☐ | ☐ | ☐ | ☐ | ☐ | ☐ | ☐ |
-| Raabta (`raabta`) | ☐ | ☐ | ☐ | ☐ | ☐ | ☐ | ☐ |
-| Tera Ban Jaunga (`tera-ban-jaunga`) | ☐ | ☐ | ☐ | ☐ | ☐ | ☐ | ☐ |
-| Agar Tum Saath Ho (`agar-tum-saath-ho`) | ☐ | ☐ | ☐ | ☐ | ☐ | ☐ | ☐ |
-| Khairiyat (`khairiyat`) | ☐ | ☐ | ☐ | ☐ | ☐ | ☐ | ☐ |
-| Kaise Hua (`kaise-hua`) | ☐ | ☐ | ☐ | ☐ | ☐ | ☐ | ☐ |
-| O Maahi (`o-maahi`) | ☐ | ☐ | ☐ | ☐ | ☐ | ☐ | ☐ |
-| Mast Magan (`mast-magan`) | ☐ | ☐ | ☐ | ☐ | ☐ | ☐ | ☐ |
+| Song | Owners confirmed | Recording: play | Words and tune: play | Both: video | Artwork (optional) | Countries and dates | File received | Read by a lawyer |
+| --- | :-: | :-: | :-: | :-: | :-: | :-: | :-: | :-: |
+| Tum Hi Ho (`tum-hi-ho`) | ☐ | ☐ | ☐ | ☐ | ☐ | ☐ | ☐ | ☐ |
+| Raabta (`raabta`) | ☐ | ☐ | ☐ | ☐ | ☐ | ☐ | ☐ | ☐ |
+| Tera Ban Jaunga (`tera-ban-jaunga`) | ☐ | ☐ | ☐ | ☐ | ☐ | ☐ | ☐ | ☐ |
+| Agar Tum Saath Ho (`agar-tum-saath-ho`) | ☐ | ☐ | ☐ | ☐ | ☐ | ☐ | ☐ | ☐ |
+| Khairiyat (`khairiyat`) | ☐ | ☐ | ☐ | ☐ | ☐ | ☐ | ☐ | ☐ |
+| Kaise Hua (`kaise-hua`) | ☐ | ☐ | ☐ | ☐ | ☐ | ☐ | ☐ | ☐ |
+| O Maahi (`o-maahi`) | ☐ | ☐ | ☐ | ☐ | ☐ | ☐ | ☐ | ☐ |
+| Mast Magan (`mast-magan`) | ☐ | ☐ | ☐ | ☐ | ☐ | ☐ | ☐ | ☐ |
 
 ### Sony Music India: 6 songs
 
@@ -72,14 +78,14 @@ halves itself. T-Series is the one that matters most, with eight of the twenty.
 
 **Where to ask:** no public licensing address was found. Their site, sonymusic.co.in, could not be opened from here. Ask through it for the sync and licensing team in Mumbai.
 
-| Song | Owners confirmed | Recording: play | Words and tune: play | Both: video | Countries and dates | File received | Read by a lawyer |
-| --- | :-: | :-: | :-: | :-: | :-: | :-: | :-: |
-| Kesariya (`kesariya`) | ☐ | ☐ | ☐ | ☐ | ☐ | ☐ | ☐ |
-| Shayad (`shayad`) | ☐ | ☐ | ☐ | ☐ | ☐ | ☐ | ☐ |
-| Hawayein (`hawayein`) | ☐ | ☐ | ☐ | ☐ | ☐ | ☐ | ☐ |
-| Ranjha (`ranjha`) | ☐ | ☐ | ☐ | ☐ | ☐ | ☐ | ☐ |
-| Janam Janam (`janam-janam`) | ☐ | ☐ | ☐ | ☐ | ☐ | ☐ | ☐ |
-| Iktara (`iktara`) | ☐ | ☐ | ☐ | ☐ | ☐ | ☐ | ☐ |
+| Song | Owners confirmed | Recording: play | Words and tune: play | Both: video | Artwork (optional) | Countries and dates | File received | Read by a lawyer |
+| --- | :-: | :-: | :-: | :-: | :-: | :-: | :-: | :-: |
+| Kesariya (`kesariya`) | ☐ | ☐ | ☐ | ☐ | ☐ | ☐ | ☐ | ☐ |
+| Shayad (`shayad`) | ☐ | ☐ | ☐ | ☐ | ☐ | ☐ | ☐ | ☐ |
+| Hawayein (`hawayein`) | ☐ | ☐ | ☐ | ☐ | ☐ | ☐ | ☐ | ☐ |
+| Ranjha (`ranjha`) | ☐ | ☐ | ☐ | ☐ | ☐ | ☐ | ☐ | ☐ |
+| Janam Janam (`janam-janam`) | ☐ | ☐ | ☐ | ☐ | ☐ | ☐ | ☐ | ☐ |
+| Iktara (`iktara`) | ☐ | ☐ | ☐ | ☐ | ☐ | ☐ | ☐ | ☐ |
 
 ### Zee Music Company: 2 songs
 
@@ -87,10 +93,10 @@ halves itself. T-Series is the one that matters most, with eight of the twenty.
 
 **Where to ask:** zeemusic@zee.com, the general address on the company's [Facebook page](https://www.facebook.com/zeemusiccompany/). The other addresses there are for ground events. A Gmail address that calls itself their official one is also going around: do not use it. Zee's music is [distributed by EMPIRE outside India](https://www.musicbusinessworldwide.com/empire-strikes-strategic-partnership-with-bollywood-powerhouse-zee-music-to-expand-indian-musics-footprint-worldwide/), so ask whether Zee can grant the whole world.
 
-| Song | Owners confirmed | Recording: play | Words and tune: play | Both: video | Countries and dates | File received | Read by a lawyer |
-| --- | :-: | :-: | :-: | :-: | :-: | :-: | :-: |
-| Apna Bana Le (`apna-bana-le`) | ☐ | ☐ | ☐ | ☐ | ☐ | ☐ | ☐ |
-| Ve Maahi (`ve-maahi`) | ☐ | ☐ | ☐ | ☐ | ☐ | ☐ | ☐ |
+| Song | Owners confirmed | Recording: play | Words and tune: play | Both: video | Artwork (optional) | Countries and dates | File received | Read by a lawyer |
+| --- | :-: | :-: | :-: | :-: | :-: | :-: | :-: | :-: |
+| Apna Bana Le (`apna-bana-le`) | ☐ | ☐ | ☐ | ☐ | ☐ | ☐ | ☐ | ☐ |
+| Ve Maahi (`ve-maahi`) | ☐ | ☐ | ☐ | ☐ | ☐ | ☐ | ☐ | ☐ |
 
 ### YRF Music: 2 songs
 
@@ -98,10 +104,10 @@ halves itself. T-Series is the one that matters most, with eight of the twenty.
 
 **Where to ask:** digitallicensing@yashrajfilms.com, or the form on their [licensing page](https://www.yashrajfilms.com/contactyrf/licensingqueries).
 
-| Song | Owners confirmed | Recording: play | Words and tune: play | Both: video | Countries and dates | File received | Read by a lawyer |
-| --- | :-: | :-: | :-: | :-: | :-: | :-: | :-: |
-| Tujh Mein Rab Dikhta Hai (`tujh-mein-rab-dikhta-hai`) | ☐ | ☐ | ☐ | ☐ | ☐ | ☐ | ☐ |
-| Dil Diyan Gallan (`dil-diyan-gallan`) | ☐ | ☐ | ☐ | ☐ | ☐ | ☐ | ☐ |
+| Song | Owners confirmed | Recording: play | Words and tune: play | Both: video | Artwork (optional) | Countries and dates | File received | Read by a lawyer |
+| --- | :-: | :-: | :-: | :-: | :-: | :-: | :-: | :-: |
+| Tujh Mein Rab Dikhta Hai (`tujh-mein-rab-dikhta-hai`) | ☐ | ☐ | ☐ | ☐ | ☐ | ☐ | ☐ | ☐ |
+| Dil Diyan Gallan (`dil-diyan-gallan`) | ☐ | ☐ | ☐ | ☐ | ☐ | ☐ | ☐ | ☐ |
 
 ### Tips: 1 song
 
@@ -109,9 +115,9 @@ halves itself. T-Series is the one that matters most, with eight of the twenty.
 
 **Where to ask:** the form on their [contact page](https://tips.in/contact), with the topic "Licensing".
 
-| Song | Owners confirmed | Recording: play | Words and tune: play | Both: video | Countries and dates | File received | Read by a lawyer |
-| --- | :-: | :-: | :-: | :-: | :-: | :-: | :-: |
-| Jeene Laga Hoon (`jeene-laga-hoon`) | ☐ | ☐ | ☐ | ☐ | ☐ | ☐ | ☐ |
+| Song | Owners confirmed | Recording: play | Words and tune: play | Both: video | Artwork (optional) | Countries and dates | File received | Read by a lawyer |
+| --- | :-: | :-: | :-: | :-: | :-: | :-: | :-: | :-: |
+| Jeene Laga Hoon (`jeene-laga-hoon`) | ☐ | ☐ | ☐ | ☐ | ☐ | ☐ | ☐ | ☐ |
 
 ### Saregama: 1 song
 
@@ -119,14 +125,14 @@ halves itself. T-Series is the one that matters most, with eight of the twenty.
 
 **Where to ask:** licensingforbrands@rpsg.in, which their [business page](https://business.saregama.com/faq) gives for every platform but Instagram. The licence sold on that page is for one Instagram post and does not cover this.
 
-| Song | Owners confirmed | Recording: play | Words and tune: play | Both: video | Countries and dates | File received | Read by a lawyer |
-| --- | :-: | :-: | :-: | :-: | :-: | :-: | :-: |
-| Pehla Nasha (`pehla-nasha`) | ☐ | ☐ | ☐ | ☐ | ☐ | ☐ | ☐ |
+| Song | Owners confirmed | Recording: play | Words and tune: play | Both: video | Artwork (optional) | Countries and dates | File received | Read by a lawyer |
+| --- | :-: | :-: | :-: | :-: | :-: | :-: | :-: | :-: |
+| Pehla Nasha (`pehla-nasha`) | ☐ | ☐ | ☐ | ☐ | ☐ | ☐ | ☐ | ☐ |
 
 ## The right recordings
 
 Quote these when you ask. They come from published listings, chiefly MusicBrainz, and the label's own
-word replaces any of them. The same list, for the checker, is [`recordings.json`](recordings.json).
+word replaces any of them. The same list, for `npm run song`, is [`recordings.json`](recordings.json).
 
 | Song | Film | Singers | Music | Words | Length | ISRC |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -188,57 +194,63 @@ To be careful about:
 > **Expected plays:** [number] a month.
 >
 > Please quote separately for (1) hosting and streaming as above, and (2) synchronisation, so that a
-> sender can also save and share an MP4 of about 37 seconds with the song in it.
+> sender can also save and share an MP4 of about 37 seconds with the song in it, and (3) showing the
+> cover artwork beside the song. If the artwork is not yours to license, please tell us whose it is.
 >
 > For each song, please tell us whether you control both the recording and the underlying words and
 > music, for those countries. If not, please tell us whom else to ask.
 
 ## When a song is licensed
 
-Nothing is deployed and no code is changed.
+The bucket has to have been made first, once: see [`STORAGE.md`](STORAGE.md). After that nothing is
+deployed and no code is changed.
 
-1. Put the recording and the signed agreement in `licensed/`.
-2. Run the checker. It prints what goes under `file`:
+1. Begin the song's folder. It has the credits above, and nobody's leave:
 
    ```
-   npm run licence -- kesariya licensed/kesariya.m4a
+   npm run song -- new kesariya
    ```
 
-3. Write the rest into `licensed/library.json`. This one is made up:
+2. Put the recording in `licensed/kesariya/` as `recording.m4a` or `recording.mp3`, and the artwork, if
+   there is leave for it, as `cover.jpg`, `cover.png` or `cover.webp`.
+3. Fill in `licensed/kesariya/song.json` from the **signed** agreements. This one is made up:
 
    ```json
    {
-     "kesariya": {
-       "isrc": "INS172203702",
-       "file": { "type": "audio/mp4", "seconds": 84, "bytes": 1350000, "sha256": "..." },
-       "recording": { "holder": "Example Records", "reference": "EX-1, signed 2027-01-05", "allows": ["host", "stream", "commercial"] },
-       "works": [{ "holder": "Example Publishing", "reference": "EX-2, signed 2027-01-05", "allows": ["host", "stream", "commercial"] }],
-       "where": "world",
-       "from": "2027-02-01",
-       "until": "2028-02-01",
-       "checked": { "by": "who read the agreements", "on": "2027-01-10" }
-     }
+     "id": "kesariya",
+     "title": "Kesariya",
+     "film": "Brahmāstra",
+     "singers": ["Arijit Singh"],
+     "isrc": "INS172203702",
+     "recording": { "holder": "Example Records", "reference": "EX-1, signed 2027-01-05", "allows": ["host", "stream", "commercial"] },
+     "works": [{ "holder": "Example Publishing", "reference": "EX-2, signed 2027-01-05", "allows": ["host", "stream", "commercial"] }],
+     "cover": { "holder": "Example Pictures", "reference": "EX-3, signed 2027-01-05", "allows": ["host", "show", "commercial"] },
+     "where": "world",
+     "from": "2027-02-01",
+     "until": "2028-02-01",
+     "checked": { "by": "who read the agreements", "on": "2027-01-10" }
    }
    ```
 
-   `works` has one entry for everyone who has a part of the words and tune. `where` is `"world"` or a
-   list such as `["IN", "NP"]`. `until` is the first day it may no longer play. Add `"sync"` to
-   `allows` only where it was agreed. The video opens only if **every** entry has it and `where` is
-   `"world"`.
+   The title, film and singers are shown as you write them, so write them as the label does. `works`
+   has one entry for everyone who has a part of the words and tune. `cover` is `null` without leave for
+   the artwork. `where` is `"world"` or a list such as `["IN", "NP"]`. `until` is the first day it may no
+   longer play. Add `"sync"` to `allows` only where it was agreed. The video opens only if the recording
+   and **every** entry in `works` have it, and `where` is `"world"`.
 
-4. Run the checker again with the agreement. It says whether the song would play, where, until when,
-   and whether it could be in the video, or everything that is missing:
+4. Check it. It says everything that is missing, or where the song would play, until when, and whether
+   it could be in the video:
 
    ```
-   npm run licence -- kesariya licensed/kesariya.m4a licensed/library.json
+   npm run song -- check kesariya
    ```
 
-5. In Cloudflare, open the bucket `lovique-gifts`. Put the recording at `music/library/kesariya`, with
-   no ending, and then the agreement at `music/library.json`. That one file holds every song, so
-   always add to it and never start it again.
+5. Upload what it laid out in `licensed/ready/songs/kesariya/` to `songs/kesariya/` in the **music**
+   bucket, `song.json` last.
 
 Within half a minute the song moves to "Ready to play". It stops by itself on its last day, in gifts
-already sent too. To stop one sooner, take its entry out of `music/library.json`.
+already sent too. To stop one sooner, delete its `song.json` from the bucket. `npm run song` by itself
+says how far each of the twenty is.
 
-The site refuses what is not written down, and checks that the file is the one agreed on. It cannot
+The site refuses what is not written down, and checks that each file is the one agreed on. It cannot
 know whether what you wrote is true. That is what `checked` is for.

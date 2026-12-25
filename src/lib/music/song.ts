@@ -1,5 +1,5 @@
 /** A song that has been chosen, and what whoever is given it will hear. */
-import { type Cover, type Entry, type Standing } from "./catalogue";
+import { asAgreed, standingOf, type Cover, type Entry, type Terms } from "./catalogue";
 
 export const MUSIC = {
   seconds: 90,
@@ -34,12 +34,15 @@ export const PLAIN_COVER: Cover = { motif: "petal", hues: ["#f3c3b2", "#fde8d3",
 
 export const lineOf = (e: Entry) => (e.film ? `${e.film} \u00b7 ${e.by}` : "A LOVIQUE original");
 
-export function songOf(entry: Entry, standing: Standing, art?: string): Song | null {
+/** A song from the catalogue, if it can be played. */
+export function songOf(listed: Entry, licensed: Readonly<Record<string, Terms>>): Song | null {
+  const standing = standingOf(listed, licensed);
+  const entry = asAgreed(listed, licensed);
   if (standing.can !== "play") return null;
   return {
     from: "library",
     id: entry.id,
     sync: standing.sync,
-    track: { title: entry.title, line: lineOf(entry), src: standing.src, seconds: standing.seconds, cover: art ? { ...entry.cover, art } : entry.cover },
+    track: { title: entry.title, line: lineOf(entry), src: standing.src, seconds: standing.seconds, cover: entry.cover },
   };
 }

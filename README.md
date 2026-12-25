@@ -338,7 +338,7 @@ Where a gift is in its life is worked out on every request and never stored:
 | the photograph | `p/<random>` in a private bucket | nobody directly; only through a route that re-checks the token, the expiry and the passcode on every request |
 | the voice | `p/voice/<random>` | the same |
 | a song from the sender's device | `music/gift/<random>` | the same. What was written inside the file, which can include a buyer's name, is left out |
-| a film's song there is leave to play | `music/library/<id>`, with the agreement in `music/library.json` | anyone in the countries it covers, while the agreement lasts. The agreement itself, nobody |
+| a film's song there is leave to play | `songs/<id>/` in a second private bucket, which the site can only read | anyone in the countries it covers, while the agreement lasts. The agreement itself, nobody |
 | the record | `g/<token>.json` | nobody directly; hashes only, never a passcode or a manage key. The letter and the hidden message are in it as they were written |
 | photograph, voice and record, if it is sealed | `capsule/photo`, `capsule/voice`, `capsule/gift` | the same, and not before the day |
 | what to look at, and when | `capsule/due/<day>/<token>.json` | nobody |
@@ -376,7 +376,7 @@ behaves like the old app, not like a broken new one.
 Add two lifecycle rules on the bucket, one for the prefix `p/` and one for `g/`, that delete
 objects after one day: the shortest R2 has, and seventy times longer than an ordinary gift is
 open. **Never make a rule for the whole bucket.** It would delete sealed gifts, under
-`capsule/`, long before their day, and every song, under `music/`.
+`capsule/`, long before their day, and the songs that came with them, under `music/gift/`.
 
 Sealed gifts, and the songs that came with any gift, are cleared by [`tidy.ts`](src/lib/gift/tidy.ts) instead, once a day, through
 `/api/tidy` and the schedule in `vercel.json`. On another host, have something fetch that
@@ -400,17 +400,19 @@ They may be played, and may be put in the video. Where they come from is written
 copy of them, links to none, and says on each one that it cannot be played. The pictures on them
 were drawn here and are not the films' artwork. If you are given leave to use one:
 
-1. Put the recording in the bucket at `music/library/<id>`, with the id from the catalogue.
-2. Say what was agreed in `music/library.json`, beside it.
+1. `npm run song -- new <id>` begins its folder, with the credits, for you to fill in from the agreements.
+2. `npm run song -- check <id>` says what is missing, or lays out the folder to upload.
+3. Upload that to `songs/<id>/` in the bucket of songs. That is a private bucket of its own, apart from the
+   gifts and set up once: [`STORAGE.md`](production/music/STORAGE.md).
 
 It can be chosen within half a minute, and nothing needs deploying. What has to be written there is in
 [`licence.ts`](src/lib/music/licence.ts): leave for the recording, and separately for the words and tune, to
 host it, stream it and do so commercially; which countries, by Vercel's word for where a visitor is; the
-first and last day; who read the agreements; and the size and fingerprint of the file. With any of it
+first and last day; who read the agreements; and the size and fingerprint of the file. Its artwork is
+shown only with leave of its own. With any of it
 missing, or another file in its place, the song does not play. When its last day has come it stops, in
 gifts already sent too. It is offered for the video only if every one of them allows that, and for the
-whole world. `npm run licence` looks at a recording and an agreement before they are uploaded, and says
-what is missing. The site cannot tell whether what you write there is so.
+whole world. The site cannot tell whether what you write there is so.
 
 Whom to ask for each song, and for what, is in [`LICENSING.md`](production/music/LICENSING.md).
 
@@ -434,7 +436,7 @@ Going back to before there were songs: gifts made since still open, with their p
 letter and day, and without music. The older daily clearing out does not know about `music/gift/`,
 so songs whose gifts close in the meantime stay there, private, with nothing pointing at them. If
 you stay on the older version, delete what is left under `music/gift/` once the last gift made with
-a song has closed. Never delete `music/library/`.
+a song has closed. The bucket of songs has nothing to do with this.
 
 ### What this deliberately is not
 

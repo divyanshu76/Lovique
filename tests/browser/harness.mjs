@@ -1,14 +1,38 @@
 /** The built site, a stand-in bucket behind it, a clock to turn, and Chrome. */
 import { spawn } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import path from "node:path";
 import { chromium } from "playwright-core";
-import { openBucket } from "../bucket.mjs";
+import { SONGS, openBucket } from "../bucket.mjs";
 
 export const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
+const read = (at) => readFileSync(path.join(ROOT, at));
+
+export const KNOWN = JSON.parse(read("production/music/recordings.json")).songs;
+export const PLAY = ["host", "stream", "commercial"];
+/** One of the site's own pictures, in place of artwork. */
+export const ART = read("public/envelope/cast.webp");
+/** As if leave had been given: a tone in place of the song, and an agreement with nobody. */
+export function license(bucket, id, allows, art) {
+  const { title, film, singers } = KNOWN[id];
+  const from = { holder: "Test", reference: "T" };
+  const put = (name, bytes) => void bucket.songs.set(`songs/${id}/${name}`, { type: "x", bytes });
+  const kept = (type, bytes) => ({ type, bytes: bytes.length, sha256: createHash("sha256").update(bytes).digest("hex") });
+  const tone = read("tests/audio/tagged.mp3");
+  put("audio", tone);
+  if (art) put("cover", art);
+  put("song.json", Buffer.from(JSON.stringify({
+    id, title, film, singers, isrc: "ZZTST2600001",
+    file: { ...kept("audio/mpeg", tone), seconds: 6 },
+    recording: { ...from, allows }, works: [{ ...from, allows }],
+    ...(art ? { cover: { ...from, ...kept("image/webp", art), allows: ["host", "show", "commercial"] } } : {}),
+    where: "world", from: "2020-01-01", until: "no end", checked: { by: "Test", on: "2020-01-01" },
+  })));
+}
 const freePort = () =>
   new Promise((done) => {
     const s = createServer().listen(0, () => {
@@ -33,6 +57,7 @@ export async function openSite({ hosting = true } = {}) {
       TEST_CLOCK: clock,
       R2_ACCOUNT_ID: r2, R2_ACCESS_KEY_ID: r2, R2_SECRET_ACCESS_KEY: r2, R2_BUCKET: r2,
       R2_ENDPOINT: bucket.url,
+      ...(hosting ? SONGS : {}),
       GIFT_COOKIE_SECRET: "test",
       GIFT_LIFETIME_MINUTES: "",
     },

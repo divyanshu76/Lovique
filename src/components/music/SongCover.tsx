@@ -5,7 +5,7 @@
  * Each is one of eight small things in the colours of the site, the way a
  * record without a sleeve of its own would be given a plain one.
  */
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import type { Cover, Motif } from "@/lib/music/catalogue";
 
 const RAYS = Array.from({ length: 16 }, (_, i) => (i * 360) / 16);
@@ -77,9 +77,11 @@ const DRAWN: Record<Motif, (mid: string, top: string) => ReactNode> = {
 };
 
 export function SongCover({ cover: { motif, hues, art } }: { cover: Cover }) {
-  // From this device's own memory, or the site's own folder. Nothing to optimise.
+  /** One that did not come. The drawn one is there for that too. */
+  const [lost, setLost] = useState<string>();
+  // From this device's own memory, or from the library if there is leave to show it.
   // eslint-disable-next-line @next/next/no-img-element
-  if (art) return <img src={art} alt="" className="song-art" draggable={false} />;
+  if (art && art !== lost) return <img src={art} alt="" className="song-art" loading="lazy" draggable={false} onError={() => setLost(art)} />;
   const [ground, mid, top] = hues;
   return (
     <svg className="song-art" viewBox="0 0 100 100" preserveAspectRatio="xMidYMid slice" aria-hidden="true">

@@ -9,7 +9,7 @@
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
     "test": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --import ./tests/setup.mjs --test \"tests/*.test.ts\"",
-    "licence": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --import ./tests/setup.mjs tools/licence.mjs",
+    "song": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --import ./tests/setup.mjs tools/song.mjs",
     "test:letter": "node --test tests/browser/letter.test.mjs",
     "test:extras": "node --test tests/browser/extras.sender.test.mjs tests/browser/extras.open.test.mjs",
     "test:finish": "node --test tests/browser/finish.test.mjs",
