@@ -86,8 +86,22 @@ export function GiftExperience({
   const ready = useRef(false);
   useEffect(() => {
     ready.current = state.ready || state.failed !== null;
-    if (ready.current && phase === "waiting") timeline.current?.play();
+    if (ready.current && phase === "waiting") timeline.current?.play("on");
   }, [state.ready, state.failed, phase]);
+
+  /**
+   * The letter has been put down, by whoever is reading it or by the time to
+   * read it running out. The only way past it: the picture turning up can end
+   * the wait that this begins, and can never end the letter.
+   */
+  const putDown = useCallback(() => {
+    if (ready.current) {
+      timeline.current?.play("on");
+    } else {
+      timeline.current?.pause();
+      setPhase("waiting");
+    }
+  }, []);
 
   // Behind a sealed envelope the picture has nobody to perform for.
   useEffect(() => {
@@ -132,12 +146,6 @@ export function GiftExperience({
     const top = scope.getBoundingClientRect().top + window.scrollY;
     const toTop = (behavior: ScrollBehavior) => window.scrollTo({ top, behavior });
 
-    /** The hand-over. Held here for as long as the picture needs. */
-    const waitForPicture = () => {
-      if (ready.current) return;
-      timeline.current?.pause();
-      setPhase("waiting");
-    };
     const reveal = () => {
       toTop("instant");
       sleep(false);
@@ -157,9 +165,10 @@ export function GiftExperience({
         tl.to("[data-envelope]", { autoAlpha: 0, duration: 0.25, ease: "none" })
           .to("[data-letter-stage]", { autoAlpha: 1, duration: 0.3, ease: "none" })
           .add(() => setPhase("letter"))
+          // Nothing may be called at "on". A pause does not stop what shares its
+          // moment, so it would be called now, with the letter not yet read.
           .addPause()
           .addLabel("on")
-          .add(waitForPicture)
           .to("[data-letter-stage]", { autoAlpha: 0, duration: 0.25, ease: "none" })
           .add(reveal)
           .to("[data-portrait-stage]", { autoAlpha: 1, duration: 0.3, ease: "none" });
@@ -301,8 +310,10 @@ export function GiftExperience({
         .to({}, { duration: readingTime(shown(gift, "letterMessage")) })
 
         // 9 — put down, and the picture is underneath.
+        .add(() => {
+          if (!ready.current) putDown();
+        })
         .addLabel("on")
-        .add(waitForPicture)
         .to("[data-letter-open], [data-on='letter']", { y: -34, autoAlpha: 0, duration: 0.7, ease: "power2.in" })
         .add(reveal)
         .set("[data-letter-stage]", { autoAlpha: 0 })
@@ -322,17 +333,13 @@ export function GiftExperience({
     };
     // `gift` is what is being opened; it does not change while it is.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [run, wipe, sleep, playFrom]);
+  }, [run, wipe, sleep, playFrom, putDown]);
 
   /** Whoever touches the letter is reading it, and will say when they are done. */
   const keepReading = useCallback(() => {
     const tl = timeline.current;
     if (tl && phase === "letter" && tl.time() < tl.labels.on) tl.pause();
   }, [phase]);
-
-  const goOn = useCallback(() => {
-    timeline.current?.play("on");
-  }, []);
 
   const again = useCallback(() => {
     window.scrollTo({ top: 0, behavior: "instant" });
@@ -364,7 +371,7 @@ export function GiftExperience({
             variant="primary"
             // Its own press must not count as touching the letter.
             onPointerDown={(e) => e.stopPropagation()}
-            onClick={goOn}
+            onClick={putDown}
             disabled={phase !== "letter"}
           >
             {phase === "waiting"

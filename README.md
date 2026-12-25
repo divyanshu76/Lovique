@@ -16,9 +16,9 @@ npm install; if ($?) { npm run dev }
 Then open http://localhost:3000. The checks are `npm run lint`, `npm run typecheck` and
 `npm test`; the tests need nothing installed beyond Node 24.
 
-Two more drive the built site in an installed Chrome, with a stand-in for the bucket and a
+Three more drive the built site in an installed Chrome, with a stand-in for the bucket and a
 clock the test can turn: after `npm run build`, `npm run test:share` gives, opens, reopens
-and outlives a gift, and `npm run test:film` makes real films and compares them frame by
+and outlives a gift, `npm run test:letter` has its photograph arrive late, and `npm run test:film` makes real films and compares them frame by
 frame with the page (it needs `ffmpeg`, and takes a few minutes).
 
 ---
@@ -599,5 +599,5 @@ src/
     video/                    cut, film, recorder
 scripts/fetch-fonts.mjs       builds the self-hosted subsets in public/fonts
 tools/bake-*.mjs              makes public/atlas, public/envelope, public/branch
-tests/                        npm test; browser/ has test:share and test:film
+tests/                        npm test; browser/ has test:share, test:letter and test:film
 ```
