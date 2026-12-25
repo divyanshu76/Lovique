@@ -404,6 +404,9 @@ the keys are LOVIQUE's, and do only what Spotify's player reports of itself
   restyle it. The same terms do not allow it for commercial purposes: ask Spotify before charging for a gift.
 - Nothing is loaded from Spotify before somebody presses play, and then it is not told the gift's address.
   What visitors have to be told is at `/privacy`.
+- The keys work through [Spotify's script](https://developer.spotify.com/documentation/embeds/references/iframe-api),
+  which runs in the page itself once play is pressed. So from then on the page trusts Spotify as it trusts its own
+  code. It cannot be shut in a sandboxed frame without losing sign-in, and there is no other published way.
 - `npm run songs:check` asks whether Spotify still has each of them.
 
 YouTube was tried as well. It plays the whole song, but only with its video on the screen, and its rules do not
