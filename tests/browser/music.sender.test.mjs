@@ -75,7 +75,10 @@ test("all eleven are on the shelf, are found, and none pretends to play", async 
   await page.getByText("Some feelings deserve their own melody.").waitFor();
   assert.deepEqual(await page.locator(".song .song-title").allTextContents(), ELEVEN.map((id) => KNOWN[id].title));
   assert.deepEqual(await page.locator(".song .song-film").allTextContents(), ELEVEN.map((id) => KNOWN[id].artist));
-  assert.equal(await page.locator('.song[data-can="false"]').getByText("Not available to play").count(), 11);
+  // Said of each once the server has answered, and not before.
+  const cannot = page.locator('.song[data-can="false"]').getByText("Not available to play");
+  await cannot.last().waitFor();
+  assert.equal(await cannot.count(), 11);
   assert.equal(await page.locator(".song").getByText("Preview").count(), 0);
   await by(page, "heading", "Choose from device").waitFor();
   // Each has a picture, and no two are the same.

@@ -48,7 +48,7 @@ export function GiftMusic({ sound, track, asks }: {
           <p role="status">A little melody is waiting for you.</p>
           <div className="melody-acts">
             <Button variant="primary" className="btn-compact" icon={<PlayIcon />} onClick={sound.toggle}>Tap to Play</Button>
-            <button type="button" className="link" onClick={() => sound.power(false)}>Not now</button>
+            <button type="button" className="link" onClick={sound.later}>Not now</button>
           </div>
         </div>
       ) : (

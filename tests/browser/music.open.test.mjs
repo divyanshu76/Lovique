@@ -183,8 +183,23 @@ test("where the browser says no it asks once, and waits to be pressed", async ()
   await him.page.locator(".melody").waitFor({ state: "detached" });
   await toPortrait(him.page);
   assert.equal(await him.page.evaluate(() => window.__tries), 1, "told not now, it does not ask again");
-  await him.page.getByRole("button", { name: "Play the music, Khat" }).click();
+  // Here the player is beside the portrait, and one press is enough: "not now" did not switch it off.
+  const player = him.page.locator(".gift-words .tt");
+  assert.equal(await player.getByRole("switch", { name: "Music" }).getAttribute("aria-checked"), "true");
+  await player.getByRole("button", { name: "Play", exact: true }).click();
   await at(him.page, "playing");
+  assert.deepEqual(await playing(him.page), [songOf(gift)]);
+
+  // And opening the letter once more is not a reason to ask again.
+  const them = await given(gift, PHONE, { refuse: true });
+  await toLetter(them.page);
+  await them.page.getByRole("button", { name: "Not now" }).click();
+  await toPortrait(them.page);
+  await them.page.getByRole("button", { name: "Open the letter again" }).click();
+  await toLetter(them.page);
+  await them.page.locator(".melody-mark").waitFor();
+  await them.page.waitForTimeout(1500);
+  assert.deepEqual(await them.page.evaluate(() => [window.__tries, document.querySelectorAll(".melody").length]), [1, 0]);
 });
 
 test("a voice comes first, and the song does not come back by itself", async () => {

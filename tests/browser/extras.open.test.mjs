@@ -371,7 +371,8 @@ test("a count that ends early waits for the server's word; a gift taken back say
   await her.page.getByRole("timer").waitFor();
   await back.withdraw();
   await her.page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
-  await her.page.getByText("This gift is no longer here.").waitFor();
+  // The heading: Next reads a page's title out to those who cannot see it, in a place of its own.
+  await her.page.getByRole("heading", { name: "This gift is no longer here." }).waitFor();
   until(back, 60);
   assert.equal((await fetch(back.api)).status, 404, "nor does its day bring it back");
   assert.match(await (await fetch(back.link)).text(), /no longer here/);

@@ -15,6 +15,7 @@ export interface MusicState extends SoundState {
 
 export class MusicSound extends Sound<MusicState> {
   private cutShort = false;
+  private notNow = false;
 
   /** `like` is the player this one takes the place of, whose switch and volume it keeps. */
   constructor(src: string | (() => string), private length: number, like?: MusicSound) {
@@ -24,11 +25,19 @@ export class MusicSound extends Sound<MusicState> {
 
   /** Once, as the letter opens. If the browser says no, it is not asked again. */
   begin = () => {
-    if (this.state.at === "idle") this.play(true);
+    if (this.state.at === "idle" && !this.notNow) this.play(true);
+  };
+
+  /** Told "not now": it is ready for whenever play is pressed, and does not ask again by itself. */
+  later = () => {
+    if (this.state.at !== "blocked") return;
+    this.notNow = true;
+    this.say({ at: "paused", seconds: 0 });
   };
 
   protected play(unasked = false) {
     if (!this.state.on) return;
+    this.notNow = false;
     super.play(unasked);
   }
 
