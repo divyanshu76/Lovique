@@ -58,12 +58,16 @@ export async function openSite({ hosting = true } = {}) {
   };
 }
 
-/** @param {string[]} more switches of its own */
-export const openChrome = (more = []) =>
+/**
+ * @param {string[]} more switches of its own
+ * @param {boolean} bars with scrollbars, which it is otherwise told not to have
+ */
+export const openChrome = (more = [], bars = false) =>
   chromium.launch({
+    ...(bars ? { ignoreDefaultArgs: ["--hide-scrollbars"] } : {}),
     channel: "chrome",
     headless: true,
-    args: ["--enable-gpu", "--ignore-gpu-blocklist", "--hide-scrollbars", ...(process.platform === "win32" ? ["--use-angle=d3d11"] : []), ...more],
+    args: ["--enable-gpu", "--ignore-gpu-blocklist", ...(bars ? [] : ["--hide-scrollbars"]), ...(process.platform === "win32" ? ["--use-angle=d3d11"] : []), ...more],
   });
 
 export const PHONE = { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true };

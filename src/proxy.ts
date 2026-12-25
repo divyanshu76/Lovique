@@ -45,7 +45,7 @@ const PAGE = `<!doctype html>
 <link rel="icon" href="/icon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="/fonts/fonts.css">
 <style>
-*{box-sizing:border-box;margin:0}
+*{box-sizing:border-box;margin:0;scrollbar-width:none}*::-webkit-scrollbar{display:none}
 body{min-height:100svh;display:grid;place-items:center;padding:1.5rem;color:#39413a;
 font-family:"Nunito",ui-sans-serif,system-ui,sans-serif;
 background:radial-gradient(90% 60% at 88% 100%,rgb(243 195 178/.55),transparent),linear-gradient(160deg,#cfe6e6,#daebe3 45%,#fde8d3)}

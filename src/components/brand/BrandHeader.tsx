@@ -12,6 +12,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { motion } from "motion/react";
 import { HowItWorks } from "./HowItWorks";
+import { Social } from "./Social";
 import { RISE, STAGGER, useStill } from "@/components/ui/motion";
 
 export function BrandHeader() {
@@ -31,16 +32,19 @@ export function BrandHeader() {
         </Link>
         <span className="tagline">Every pixel holds a little love.</span>
       </motion.div>
-      <motion.button
-        type="button"
-        className="btn btn-soft btn-small"
-        variants={RISE}
-        onClick={() => setHow(true)}
-        aria-haspopup="dialog"
-        aria-expanded={how}
-      >
-        How it works
-      </motion.button>
+      <motion.div className="top-acts" variants={STAGGER}>
+        <Social />
+        <motion.button
+          type="button"
+          className="btn btn-soft btn-small"
+          variants={RISE}
+          onClick={() => setHow(true)}
+          aria-haspopup="dialog"
+          aria-expanded={how}
+        >
+          How it works
+        </motion.button>
+      </motion.div>
     </motion.header>
     <HowItWorks open={how} onClose={() => setHow(false)} />
     </>

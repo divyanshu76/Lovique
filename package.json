@@ -11,6 +11,7 @@
     "test": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --import ./tests/setup.mjs --test \"tests/*.test.ts\"",
     "test:letter": "node --test tests/browser/letter.test.mjs",
     "test:extras": "node --test tests/browser/extras.sender.test.mjs tests/browser/extras.open.test.mjs",
+    "test:finish": "node --test tests/browser/finish.test.mjs",
     "test:share": "node --test tests/browser/share.test.mjs",
     "test:film": "node --test tests/browser/film.test.mjs"
   },

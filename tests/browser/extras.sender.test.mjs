@@ -7,7 +7,7 @@
 import { after, afterEach, before, test } from "node:test";
 import assert from "node:assert/strict";
 import { DESKTOP, PHONE, openChrome, openSite, uniquePhoto, wrap } from "./harness.mjs";
-import { crowd, keep, overflow, rub } from "./people.mjs";
+import { crowd, keep, overflow, pickDay, pickTime, rub } from "./people.mjs";
 
 let site, chrome, mine;
 const { visitor, leave } = crowd(() => chrome);
@@ -190,12 +190,20 @@ test("everything together: written, tried, sealed, and refused where it should b
   await page.getByLabel("Where they will be").selectOption("America/New_York");
   await send.click();
   await page.getByText("Choose the day it opens").waitFor();
-  await page.getByLabel("The day").fill(day(-3));
+  // The calendar offers no day that is over or too far off, but the first and
+  // the last of those it does offer still have hours that are.
+  await page.locator("#gift-day").click();
+  await page.getByRole("button", { name: "Today", exact: true }).click();
+  await pickTime(page, "00:00");
   await page.getByText("That has already gone by.").waitFor();
-  await page.getByLabel("The day").fill(day(500));
+  const last = new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York" }).format(Date.now() + 366 * 864e5);
+  await pickDay(page, last);
+  await pickTime(page, "23:59");
   await page.getByText("A gift can be sealed for 366 days at most.").first().waitFor();
-  await page.getByLabel("The day").fill(day(9));
-  await page.getByLabel("The time").fill("21:30");
+  await page.locator("#gift-day").click();
+  await page.getByRole("button", { name: "Clear" }).click();
+  await pickDay(page, day(9));
+  await pickTime(page, "21:30");
   await page.getByLabel("A line for while they wait").fill("Not long now.");
   await page.getByText(/9:30\s?pm in New York \(GMT-[45]\)/i).waitFor();
   await page.mouse.move(0, 0);
@@ -263,7 +271,7 @@ test("the form fits, from the smallest phone to a desk", async () => {
     const { page } = await visitor({ viewport: { width, height } });
     await wrap(page, site.base, mine);
     for (const name of [SECRET, VOICE, LATER]) await turnOn(page, name);
-    await page.getByLabel("The day").fill(day(40));
+    await pickDay(page, day(40));
     await page.waitForTimeout(500);
     assert.equal(await overflow(page), 0, `${width}`);
     keep(`form-${width}`, await page.locator(".extras").screenshot());

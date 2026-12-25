@@ -19,7 +19,8 @@ Then open http://localhost:3000. The checks are `npm run lint`, `npm run typeche
 Four more drive the built site in an installed Chrome, with a stand-in for the bucket and a
 clock the test can turn: after `npm run build`, `npm run test:share` gives, opens, reopens
 and outlives a gift, `npm run test:letter` has its photograph arrive late, `npm run test:extras` hides, records and seals things and then
-finds, hears and waits for them, and `npm run test:film` makes real films and compares them frame by
+finds, hears and waits for them, `npm run test:finish` tries the calendar, the clock, the growing
+fields and the header at ten widths, and `npm run test:film` makes real films and compares them frame by
 frame with the page (it needs `ffmpeg`, and takes a few minutes).
 
 ---
@@ -652,5 +653,5 @@ src/
     video/                    cut, film, recorder
 scripts/fetch-fonts.mjs       builds the self-hosted subsets in public/fonts
 tools/bake-*.mjs              makes public/atlas, public/envelope, public/branch
-tests/                        npm test; browser/ has test:share, test:letter, test:extras and test:film
+tests/                        npm test; browser/ has test:share, test:letter, test:extras, test:finish and test:film
 ```

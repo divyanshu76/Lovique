@@ -2,6 +2,8 @@
 
 /** Choosing the day. Everything it says back is in the place the sender chose. */
 import { useEffect, useMemo, useState } from "react";
+import { DayPicker } from "@/components/ui/DayPicker";
+import { TimePicker } from "@/components/ui/TimePicker";
 import { NOTE_LIMIT, type Extras } from "@/lib/gift/extras";
 import { dayIn, fieldsAt, leftOf, momentOf, offsetIn, placeOf, timeIn, weekdayIn } from "@/lib/gift/when";
 
@@ -60,23 +62,17 @@ export function CapsuleSettings({
   return (
     <>
       <div className="when-row">
-        <div>
-          <label className="label" htmlFor="gift-day">The day</label>
-          <input
-            id="gift-day" type="date" className="field" value={value.date}
-            min={fieldsAt(now, value.zone).date} max={fieldsAt(now + maxDays * 86_400_000, value.zone).date}
-            aria-describedby="gift-when" aria-invalid={wrong !== null}
-            onChange={(e) => set({ date: e.target.value })}
-          />
-        </div>
-        <div>
-          <label className="label" htmlFor="gift-time">The time</label>
-          <input
-            id="gift-time" type="time" className="field" value={value.time}
-            aria-describedby="gift-when" aria-invalid={wrong !== null}
-            onChange={(e) => set({ time: e.target.value.slice(0, 5) })}
-          />
-        </div>
+        <DayPicker
+          id="gift-day" label="The day" value={value.date}
+          min={fieldsAt(now, value.zone).date} max={fieldsAt(now + maxDays * 86_400_000, value.zone).date}
+          describedBy="gift-when" wrong={wrong !== null}
+          onChange={(date) => set({ date })}
+        />
+        <TimePicker
+          id="gift-time" label="The time" value={value.time}
+          describedBy="gift-when" wrong={wrong !== null}
+          onChange={(time) => set({ time })}
+        />
       </div>
       <div>
         <label className="label" htmlFor="gift-zone">Where they will be</label>

@@ -15,6 +15,7 @@ import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { motion } from "motion/react";
 import { Envelope } from "@/components/envelope/Envelope";
 import { Button } from "@/components/ui/Button";
+import { GrowingTextarea } from "@/components/ui/GrowingTextarea";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { RISE, STAGGER, useStill } from "@/components/ui/motion";
 import { canShare, copyText, shareLink } from "@/lib/gift/clipboard";
@@ -71,6 +72,8 @@ function Field({
   rows?: number;
 }) {
   const left = limit - value.length;
+  // Something pasted that did not fit. It is said, and not just cut short.
+  const [cut, setCut] = useState(false);
   return (
     <div>
       <div className="flex items-baseline justify-between gap-3">
@@ -84,15 +87,25 @@ function Field({
         ) : null}
       </div>
       {rows ? (
-        <textarea
-          id={`gift-${id}`}
-          className="field"
-          rows={rows}
-          value={value}
-          placeholder={hint}
-          maxLength={limit}
-          onChange={(e) => onChange(e.target.value.slice(0, limit))}
-        />
+        <>
+          <GrowingTextarea
+            id={`gift-${id}`}
+            rows={rows}
+            value={value}
+            placeholder={hint}
+            maxLength={limit}
+            aria-describedby={`gift-${id}-full`}
+            onPaste={(e) => {
+              const { selectionStart, selectionEnd } = e.currentTarget;
+              const more = e.clipboardData.getData("text").replace(/\r\n?/g, "\n").length;
+              setCut(value.length - (selectionEnd - selectionStart) + more > limit);
+            }}
+            onChange={(e) => onChange(e.target.value.slice(0, limit))}
+          />
+          <p id={`gift-${id}-full`} className="wrap-full" role="status">
+            {left > 0 ? "" : cut ? `Only the first ${limit} characters fit, so the end was left out.` : `That is all ${limit} characters it can hold.`}
+          </p>
+        </>
       ) : (
         <input
           id={`gift-${id}`}

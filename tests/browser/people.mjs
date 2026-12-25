@@ -29,6 +29,28 @@ export function crowd(chrome) {
   };
 }
 
+/** Choose a day, "2027-01-03", on the calendar, turning as many months as it takes. */
+export async function pickDay(page, day) {
+  const of = (o) => new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", ...o }).format(Date.parse(`${day}T00:00:00Z`));
+  await page.locator("#gift-day").click();
+  const sheet = page.getByRole("dialog", { name: "Calendar" });
+  const month = of({ month: "long", year: "numeric" });
+  for (let i = 0; i < 14 && (await sheet.getByRole("heading").textContent()) !== month; i++) await sheet.getByRole("button", { name: "Next month" }).click();
+  await sheet.getByRole("button", { name: of({ weekday: "long", day: "numeric", month: "long", year: "numeric" }), exact: true }).click();
+  await sheet.waitFor({ state: "detached" });
+}
+/** Choose a time, "21:30", on the wheels. */
+export async function pickTime(page, time) {
+  const [h, m] = time.split(":").map(Number);
+  await page.locator("#gift-time").click();
+  const sheet = page.getByRole("dialog", { name: "Clock" });
+  await sheet.getByRole("listbox", { name: "Hour" }).getByRole("option", { name: String(h % 12 || 12), exact: true }).click();
+  await sheet.getByRole("listbox", { name: "Minute" }).getByRole("option", { name: String(m).padStart(2, "0"), exact: true }).click();
+  await sheet.getByRole("button", { name: h < 12 ? "AM" : "PM" }).click();
+  await sheet.getByRole("button", { name: "Done" }).click();
+  await sheet.waitFor({ state: "detached" });
+}
+
 /** Nothing sticks out of the side of the page. */
 export const overflow = (page) =>
   page.evaluate(() => {

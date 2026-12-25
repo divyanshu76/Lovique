@@ -101,7 +101,141 @@
   background-size: 1.1rem;
   cursor: pointer;
 }
-.field[aria-invalid="true"] { box-shadow: var(--clay-well), 0 0 0 2px rgb(168 95 82 / 0.6); }
+.field[data-wrong="true"] { box-shadow: var(--clay-well), 0 0 0 2px rgb(168 95 82 / 0.6); }
+
+/* A field that opens something. */
+.pick-field {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.4rem;
+  line-height: 1.35;
+  text-align: left;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.pick-field span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pick-field svg { flex: none; color: var(--sage-deep); }
+.pick-field[data-empty="true"] span { color: rgb(90 101 91 / 0.85); }
+.pick-field:hover { background: #f0dac4; }
+.pick-field[aria-expanded="true"] { background: #fbf2e7; box-shadow: var(--clay-well), 0 0 0 3px rgb(153 205 216 / 0.75); }
+
+/* And what it opens: one raised piece of the same clay. */
+.pick {
+  position: absolute;
+  z-index: 60;
+  top: 0;
+  left: 0;
+  width: min(19.5rem, calc(100vw - 1.25rem));
+  max-height: calc(100svh - 1.25rem);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 0.95rem;
+  border-radius: 1.6rem;
+  color: var(--ink);
+  background: linear-gradient(165deg, #fff6ec, var(--clay-surface));
+  box-shadow: var(--clay-lift-hover);
+}
+.pick:has(.pick-time) { width: min(15.5rem, calc(100vw - 1.25rem)); }
+
+.pick-head { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; }
+.pick-head h4 { font: 600 1.12rem / 1.3 var(--font-brand); text-align: center; }
+.pick-turn {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 2.6rem;
+  height: 2.6rem;
+  border-radius: 50%;
+  color: var(--ink-2);
+  background: var(--clay-surface-2);
+  --clay-shade: 176 146 120;
+  box-shadow: var(--clay-lift);
+  transition: box-shadow 0.2s var(--ease), color 0.2s var(--ease), opacity 0.2s var(--ease);
+}
+.pick-turn:hover { color: var(--ink); box-shadow: var(--clay-lift-hover); }
+.pick-turn:active { box-shadow: var(--clay-press); }
+.pick-turn[aria-disabled="true"] { opacity: 0.4; box-shadow: var(--clay-well); cursor: not-allowed; }
+
+.pick-day table {
+  width: 100%;
+  margin-top: 0.7rem;
+  padding: 0.45rem;
+  border-collapse: separate;
+  border-spacing: 0;
+  table-layout: fixed;
+  border-radius: var(--clay-radius-sm);
+  background: var(--clay-sunken);
+  box-shadow: var(--clay-well);
+}
+.pick-day th { padding: 0.3rem 0 0.4rem; font-size: 0.74rem; font-weight: 800; color: var(--ink-2); }
+.pick-day td { height: 2.4rem; padding: 0.1rem; text-align: center; }
+.pick-day td button {
+  width: 100%;
+  height: 100%;
+  border-radius: 0.85rem;
+  font-size: 0.94rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  transition: background-color 0.18s var(--ease), box-shadow 0.18s var(--ease), scale 0.18s var(--ease);
+  -webkit-tap-highlight-color: transparent;
+}
+.pick-day td button:not([aria-disabled="true"]):hover { background: var(--clay-surface-2); box-shadow: 1px 3px 7px -3px rgb(101 113 102 / 0.45), inset 1px 1px 2px #fff; }
+.pick-day td button:not([aria-disabled="true"]):active { scale: 0.94; }
+.pick-day td button[aria-current="date"] { color: var(--rose-deep); box-shadow: inset 0 0 0 1.5px rgb(168 95 82 / 0.45); }
+.pick-day td button[aria-disabled="true"] { font-weight: 500; color: rgb(90 101 91 / 0.5); cursor: not-allowed; }
+.pick-day td[aria-selected="true"] button,
+.pick-day td[aria-selected="true"] button:not([aria-disabled="true"]):hover,
+.wheel li[aria-selected="true"] {
+  --clay-shade: 184 100 80;
+  color: var(--ink);
+  background: linear-gradient(152deg, #f9d6ca, var(--sakura));
+  box-shadow: inset 2px 2px 3px rgb(255 255 255 / 0.72), inset -2px -3px 6px rgb(var(--clay-shade) / 0.2), 2px 4px 9px -3px rgb(101 113 102 / 0.4);
+}
+.pick :focus-visible { outline-offset: 1px; }
+.pick-day tbody[data-way="1"] { animation: month-on 0.24s var(--ease); --from: 12px; }
+.pick-day tbody[data-way="-1"] { animation: month-on 0.24s var(--ease); --from: -12px; }
+@keyframes month-on { from { opacity: 0; transform: translateX(var(--from)); } }
+/* On a phone the room goes to the days and not to the edges. */
+@media (max-width: 30rem) {
+  .pick { padding: 0.7rem; }
+  .pick-day table { padding: 0.3rem; }
+  .pick-day td { height: 2.6rem; padding: 0.06rem; }
+}
+.pick-foot { display: flex; justify-content: space-between; margin: 0.55rem 0.4rem 0; }
+.pick-foot .link { padding: 0.45rem 0.2rem; font-size: 0.92rem; }
+
+.pick-time { display: grid; gap: 0.75rem; }
+.pick-now { font: 600 1.4rem / 1.2 var(--font-brand); text-align: center; font-variant-numeric: tabular-nums; }
+.pick-wheels { display: grid; grid-template-columns: 1fr auto 1fr; gap: 0.5rem; align-items: center; font-weight: 800; color: var(--ink-2); }
+.wheel { position: relative; border-radius: var(--clay-radius-sm); background: var(--clay-sunken); box-shadow: var(--clay-well); }
+/* What is above and below shows at the edges, and fades: there is more that way. */
+.wheel::before, .wheel::after {
+  content: "";
+  position: absolute;
+  z-index: 1;
+  inset: 0 0 auto;
+  height: 2rem;
+  border-radius: var(--clay-radius-sm) var(--clay-radius-sm) 0 0;
+  background: linear-gradient(var(--clay-sunken) 15%, rgb(243 224 205 / 0));
+  pointer-events: none;
+}
+.wheel::after { inset: auto 0 0; transform: scaleY(-1); }
+.wheel ul { position: relative; height: 9.6rem; padding: 3.4rem 0.45rem; overflow-y: auto; overscroll-behavior: contain; border-radius: inherit; list-style: none; }
+.wheel li {
+  display: grid;
+  height: 2.6rem;
+  place-items: center;
+  border-radius: 0.95rem;
+  font-size: 1.05rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-2);
+  cursor: pointer;
+  transition: background-color 0.18s var(--ease), box-shadow 0.18s var(--ease), color 0.18s var(--ease);
+  -webkit-tap-highlight-color: transparent;
+}
+.wheel li:not([aria-selected="true"]):hover { color: var(--ink); background: rgb(255 250 244 / 0.75); }
 
 .when {
   padding: 0.9rem 1rem;
