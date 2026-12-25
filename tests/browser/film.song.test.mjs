@@ -34,8 +34,8 @@ const both = async (file, rate = RATE) => {
   const { stdout } = await run("ffmpeg", ["-v", "error", "-i", file, "-vn", "-ac", "2", "-ar", String(rate), "-f", "f32le", "-"], big);
   return new Float32Array(stdout.buffer.slice(stdout.byteOffset, stdout.byteOffset + (stdout.length & ~3)));
 };
-const samples = async (file) => {
-  const x = await both(file);
+const samples = async (file, rate) => {
+  const x = await both(file, rate);
   return Float32Array.from({ length: x.length >> 1 }, (_, i) => (x[2 * i] + x[2 * i + 1]) / 2);
 };
 const loud = (x, from, to) => Math.sqrt(x.slice(from * RATE, to * RATE).reduce((s, v) => s + v * v, 0) / ((to - from) * RATE));
@@ -95,26 +95,33 @@ test("with part of a song in it that there is leave to film", async (t) => {
   assert.ok(loud(film, PART.length + 0.7, SECONDS - 0.2) < loud(film, 15, 23) * 0.02, "it has gone by the end of the part");
   assert.ok(loud(film, PART.length - 0.4, PART.length - 0.1) < loud(film, 15, 23) * 0.5, "and not all at once");
 
-  // Which song, and how far from where it should be.
-  const from = 6 * RATE, long = 8 * RATE;
-  let best = { score: -1, lag: 0 };
-  for (let lag = -0.5 * RATE; lag <= 0.5 * RATE; lag += 2) {
-    let ab = 0, aa = 0, bb = 0;
-    for (let i = 0; i < long; i += 5) {
-      const a = film[from + i + lag], b = song[from + i];
-      ab += a * b; aa += a * a; bb += b * b;
+  // Which song, and how far from where it should be, in seconds.
+  const align = (film, song, rate, near, far, step) => {
+    const from = 6 * rate, long = 8 * rate;
+    let best = { score: -1, lag: 0 };
+    for (let lag = Math.round((near - far) * rate); lag <= (near + far) * rate; lag += step) {
+      let ab = 0, aa = 0, bb = 0;
+      for (let i = 0; i < long; i += 5) {
+        const a = film[from + i + lag], b = song[from + i];
+        ab += a * b; aa += a * a; bb += b * b;
+      }
+      const score = ab / Math.sqrt(aa * bb);
+      if (score > best.score) best = { score, lag: lag / rate };
     }
-    const score = ab / Math.sqrt(aa * bb);
-    if (score > best.score) best = { score, lag };
-  }
+    return best;
+  };
+  // Roughly first, and then finely: the tone is high enough here for a tenth of
+  // a thousandth of a second to make the same sound look like another one.
+  const fine = await Promise.all([samples(file, 48_000), samples(path.join(dir, "part.wav"), 48_000)]);
+  const best = align(...fine, 48_000, align(film, song, RATE, 0, 0.5, 2).lag, 0.002, 1);
   // The recorder may hold the first frame a moment while it gets going. What
   // counts is that the song comes in as the picture begins to move.
   const { stdout: when } = await run("ffprobe", ["-v", "error", "-select_streams", "v:0", "-read_intervals", "%+3", "-show_entries", "packet=pts_time", "-of", "csv=p=0", file]);
   const moves = when.split(/\s+/).filter(Boolean).map(parseFloat).sort((a, b) => a - b)[1];
   assert.ok(moves < 0.7, `the first frame is held for ${moves} s`);
-  const out = best.lag / RATE - moves;
+  const out = best.lag - moves;
   t.diagnostic(`peak ${peak.toFixed(2)}, alike ${best.score.toFixed(3)}, ${(out * 1000).toFixed(0)} ms from the picture, which moves at ${moves} s`);
-  assert.ok(best.score > 0.9, `only ${best.score} alike`);
+  assert.ok(best.score > 0.98, `only ${best.score} alike`);
   assert.ok(Math.abs(out) < 0.1, `${out} s out`);
 });
 
