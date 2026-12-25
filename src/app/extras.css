@@ -91,6 +91,10 @@
 
 .when-row { display: grid; grid-template-columns: 1.25fr 1fr; gap: 0.8rem; }
 .when-row .field { padding-inline: 0.8rem; min-height: 3.1rem; }
+/* Side by side on a phone, the end of a long date would be cut off. */
+@media (max-width: 27rem) {
+  .when-row { grid-template-columns: minmax(0, 1fr); }
+}
 .field-select {
   appearance: none;
   padding-right: 2.6rem;
@@ -732,6 +736,5 @@
   .extra-mark { display: none; }
   .extra-head { grid-template-columns: minmax(0, 1fr) auto; }
   .extra-text { grid-column: 1 / -1; }
-  .when-row { grid-template-columns: minmax(0, 1fr); }
   .secret-hint { font-size: 0.84rem; }
 }

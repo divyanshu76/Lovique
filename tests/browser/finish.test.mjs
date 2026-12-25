@@ -390,6 +390,15 @@ test("at every width it all fits, and nothing is on top of anything else", async
       await wrap(page, site.base, mine);
       await page.locator("#gift-letterMessage").fill("All the evenings we sat by the window. ".repeat(14));
       await open(page);
+      // The longest there are, and what is there before one is chosen.
+      const cut = await page.evaluate(() => [["#gift-day", "Choose a day"], ["#gift-day", "28 Sept 2027"], ["#gift-time", "12:58 AM"]].filter(([id, words]) => {
+        const span = document.querySelector(`${id} span`), text = span.firstChild, was = text.data;
+        text.data = words;
+        const over = span.scrollWidth > span.clientWidth;
+        text.data = was;
+        return over;
+      }));
+      assert.deepEqual(cut, [], `${width}: cut short`);
       for (const [field, sheet, name] of [["#gift-day", calendar(page), "day"], ["#gift-time", clock(page), "time"]]) {
         // Wherever on the screen the field happens to be.
         for (const where of ["start", "center", "end"]) {
