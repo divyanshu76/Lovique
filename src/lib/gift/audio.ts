@@ -7,7 +7,9 @@
  * it, that there is no picture in it, and how long it goes on.
  *
  * It is not a decoder. A file built to lie about its own length can, and what
- * holds then is the limit on its size.
+ * holds then is the limit on its size. What it may not do is have us count to
+ * a number of its choosing: every loop here is held to bytes that are there,
+ * and no byte is gone over again for each box that claims it.
  */
 export type AudioType = "audio/mp4" | "audio/webm" | "audio/ogg";
 export const AUDIO_TYPES: readonly AudioType[] = ["audio/mp4", "audio/webm", "audio/ogg"];
@@ -82,6 +84,8 @@ function webm(view: DataView, b: Uint8Array): Heard | null {
       if (b[at] !== 2) return null;
       sound = true;
     }
+    // No number in one of these is longer, and one that says so is not a number.
+    if ((id === 0x2ad7b1 || id === 0xe7) && (size > 8 || at + size > b.length)) return null;
     if (id === 0x2ad7b1) scale = number(at, size);
     if (id === 0xe7) cluster = number(at, size);
     if (id === 0xa3 || id === 0xa1) last = Math.max(last, cluster + view.getInt16(at + 1));
@@ -125,6 +129,8 @@ function mp4(view: DataView, b: Uint8Array): Heard | null {
         const samples = view.getUint32(body + 4);
         const step = [0x100, 0x200, 0x400, 0x800].reduce((n, f) => n + (flags & f ? 4 : 0), 0);
         let p = body + 8 + (flags & 1 ? 4 : 0) + (flags & 4 ? 4 : 0);
+        // Within its own box, or many boxes could each have the whole file read.
+        if (p + samples * step > Math.min(to, at + size)) throw new RangeError("trun");
         let sum = 0;
         if (flags & 0x100) for (let i = 0; i < samples; i++, p += step) sum += view.getUint32(p);
         else sum = samples * found.each;

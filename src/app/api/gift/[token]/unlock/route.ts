@@ -1,8 +1,9 @@
 /** Trying the passcode. Slow on purpose, and counted. */
 import { NextResponse } from "next/server";
 import { readGift } from "@/lib/gift/store";
-import { giftState, passcodeMatches, safeToken } from "@/lib/gift/record";
+import { giftState, isCapsule, passcodeMatches, safeToken } from "@/lib/gift/record";
 import { allow, boundedForm, forAll, forOne, refund } from "@/lib/gift/guard";
+import { spendTry } from "@/lib/gift/tries";
 import { grantPass } from "@/lib/gift/unlock";
 
 export const runtime = "nodejs";
@@ -51,10 +52,17 @@ export async function POST(req: Request, ctx: { params: Promise<{ token: string 
   if (!allow(ceiling, 30, 60 * 60 * 1000)) {
     return NextResponse.json({ error: "Too many tries. Try later." }, { status: 429 });
   }
+  // A capsule can be guessed at for months, so its tries are also kept count of
+  // where every server sees them and none forgets.
+  const giveBack = isCapsule(token) ? await spendTry(token) : null;
+  if (isCapsule(token) && !giveBack) {
+    return NextResponse.json({ error: "Too many wrong tries. Try tomorrow, or ask for a new link." }, { status: 429 });
+  }
   if (!passcodeMatches(pass, record.passHash)) {
     return NextResponse.json({ error: "That is not the passcode." }, { status: 403 });
   }
 
+  await giveBack?.();
   refund(ceiling);
   await grantPass(token);
   return NextResponse.json({ ok: true });

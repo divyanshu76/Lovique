@@ -21,7 +21,7 @@ export async function openBucket(port = 0) {
       if (breaks(req.method, key)) return res.writeHead(403).end("<Error><Code>AccessDenied</Code></Error>");
       const query = new URL(req.url, "http://x").searchParams;
       if (req.method === "GET" && query.get("list-type") === "2") {
-        const found = [...kept.keys()].filter((k) => k.startsWith(query.get("prefix") ?? "")).sort().slice(0, Number(query.get("max-keys") ?? 1000));
+        const found = [...kept.keys()].filter((k) => k.startsWith(query.get("prefix") ?? "") && k > (query.get("start-after") ?? "")).sort().slice(0, Number(query.get("max-keys") ?? 1000));
         return res.writeHead(200, { "content-type": "application/xml" }).end(
           `<?xml version="1.0"?><ListBucketResult><IsTruncated>false</IsTruncated>${found.map((k) => `<Contents><Key>${k}</Key></Contents>`).join("")}</ListBucketResult>`);
       }

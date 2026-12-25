@@ -24,11 +24,19 @@ import "server-only";
 import { deleteObject, getObject, listKeys, putObject } from "@/lib/storage/r2";
 import { giftState, isCapsule } from "./record";
 import { filesOf, readGift, removeFiles, removeRecord } from "./store";
+import { forgetTries } from "./tries";
 
 const DUE = "capsule/due/";
+/** What a slip says by its name. Nothing, if it is not one. */
+const read = (slip: string) => {
+  const [, date = "", token = ""] = /^capsule\/due\/(\d{4}-\d{2}-\d{2})\/([A-Za-z0-9_-]+)\.json$/.exec(slip) ?? [];
+  return { slip, date, token };
+};
 const DAY = 86_400_000;
-/** Enough for any day this will see, and short enough to finish in one go. */
-const AT_ONCE = 200;
+const A_PAGE = 200;
+const AT_ONCE = 10;
+/** The route is given a minute. What is not reached is first in line tomorrow. */
+const LONG_ENOUGH = 40_000;
 
 const dayOf = (ms: number) => new Date(ms).toISOString().slice(0, 10);
 
@@ -43,21 +51,30 @@ export interface Tidied { looked: number; cleared: number; kept: number; failed:
 export async function tidy(now = Date.now()): Promise<Tidied> {
   const done: Tidied = { looked: 0, cleared: 0, kept: 0, failed: 0 };
   const today = dayOf(now);
-  for (const slip of await listKeys(DUE, AT_ONCE)) {
-    const [, date, token] = /^capsule\/due\/(\d{4}-\d{2}-\d{2})\/([A-Za-z0-9_-]+)\.json$/.exec(slip) ?? [];
-    if (!date) continue;
+  const began = performance.now();
+  // On from the last one seen, so that those that will not go are walked past
+  // and cannot hold up everything behind them.
+  for (let after: string | undefined; ; ) {
+    const page = await listKeys(DUE, A_PAGE, after);
     // Only days that are over, so nothing half made is ever taken for an orphan.
-    if (date >= today) break;
-    done.looked++;
-    try {
-      done[await settle(slip, token, now)]++;
-    } catch (err) {
-      // Left where it is, to be found again tomorrow.
-      done.failed++;
-      console.error(JSON.stringify({ event: "gift.tidy.failed", why: String((err as Error)?.name) }));
+    const due = page.map(read).filter((s) => s.date !== "" && s.date < today);
+    for (let i = 0; i < due.length; i += AT_ONCE) {
+      if (performance.now() - began > LONG_ENOUGH) return done;
+      await Promise.all(due.slice(i, i + AT_ONCE).map(async ({ slip, token }) => {
+        done.looked++;
+        try {
+          done[await settle(slip, token, now)]++;
+        } catch (err) {
+          // Left where it is, to be found again tomorrow.
+          done.failed++;
+          console.error(JSON.stringify({ event: "gift.tidy.failed", why: String((err as Error)?.name) }));
+        }
+      }));
     }
+    const last = page.at(-1);
+    if (!last || page.length < A_PAGE || read(last).date >= today) return done;
+    after = last;
   }
-  return done;
 }
 
 async function settle(slip: string, token: string, now: number): Promise<"cleared" | "kept"> {
@@ -71,6 +88,7 @@ async function settle(slip: string, token: string, now: number): Promise<"cleare
   const files = new Set(record ? filesOf(record) : []);
   for (const key of await namedOn(slip)) files.add(key);
   if (!(await removeFiles([...files].filter((k) => k.startsWith("capsule/"))))) throw new Error("NotAllDeleted");
+  await forgetTries(token);
   await removeRecord(token);
   await deleteObject(slip);
   return "cleared";

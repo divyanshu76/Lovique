@@ -94,9 +94,9 @@ export async function deleteObject(key: string): Promise<void> {
 }
 
 /** The first `most` keys under a prefix, in the bucket's own (alphabetical) order. */
-export async function listKeys(prefix: string, most: number): Promise<string[]> {
+export async function listKeys(prefix: string, most: number, after?: string): Promise<string[]> {
   const out = await s3().send(
-    new ListObjectsV2Command({ Bucket: BUCKET, Prefix: prefix, MaxKeys: most }),
+    new ListObjectsV2Command({ Bucket: BUCKET, Prefix: prefix, MaxKeys: most, StartAfter: after }),
   );
   return (out.Contents ?? []).flatMap((o) => (o.Key ? [o.Key] : []));
 }

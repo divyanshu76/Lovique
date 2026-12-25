@@ -333,6 +333,7 @@ Where a gift is in its life is worked out on every request and never stored:
 | the record | `g/<token>.json` | nobody directly; hashes only, never a passcode or a manage key. The letter and the hidden message are in it as they were written |
 | all three, if it is sealed | `capsule/photo`, `capsule/voice`, `capsule/gift` | the same, and not before the day |
 | what to look at, and when | `capsule/due/<day>/<token>.json` | nobody |
+| wrong passcodes for a sealed gift, as a count | `capsule/tries/<token>/<day>/` | nobody. Twenty a day and 200 in all, whichever server is asked |
 | the social card | generated per request | anyone with the link, and only if the sender ticked the box — never the photograph |
 
 The photograph is **proxied**, not handed over as a signed URL. A signed URL
@@ -569,7 +570,8 @@ still lifted out of it.
   this rewrites them — set `TRUST_PROXY=cloudflare`, or `TRUST_PROXY=<n>` for
   the nth `X-Forwarded-For` entry from the right, to say which one to believe.
   Deployed bare, treat the per-gift ceiling as the only real one. It can also be used to lock a gift for an hour by guessing at it;
-  the sender can withdraw and reissue.
+  the sender can withdraw and reissue. A sealed gift can be guessed at for months, so its
+  wrong answers are also counted in the bucket: twenty a day, 200 in all.
 - **Rate limiting counts in one process's memory.** On a single instance it stops the
   obvious abuse, including walking a short passcode. Across several instances each gets
   its own allowance, and a serverless deployment may hand out a fresh one per cold start.

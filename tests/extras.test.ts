@@ -193,6 +193,28 @@ test("a recording is known by what is in it", () => {
   }
 });
 
+test("a recording cannot have the server count to a number it made up", () => {
+  const quick = (bytes: Uint8Array) => {
+    const from = performance.now();
+    assert.equal(sniffAudio(bytes), null);
+    assert.ok(performance.now() - from < 500, `${performance.now() - from} ms`);
+  };
+  // A WebM of sixteen bytes, with a number in it said to be seventeen billion long.
+  for (const id of [[0xe7], [0x2a, 0xd7, 0xb1]]) quick(new Uint8Array([0x1a, 0x45, 0xdf, 0xa3, 0x80, ...id, 0x01, 0, 0, 4, 0, 0, 0, 0, 0, 0]));
+  // An MP4 of many boxes, each of which claims all the rest of the file.
+  const many = 60_000, long = 20, file = new Uint8Array(24 + many * long), view = new DataView(file.buffer);
+  const word = (i: number, s: string) => file.set(new TextEncoder().encode(s), i);
+  view.setUint32(0, 16);
+  word(4, "ftyp");
+  for (let i = 0, p = 16; i < many; i++, p += long) {
+    view.setUint32(p, long);
+    word(p + 4, "trun");
+    view.setUint32(p + 8, 0x100);
+    view.setUint32(p + 12, Math.floor((file.length - p - 16) / 4));
+  }
+  quick(file);
+});
+
 test("a voice is kept privately and given back whole, or in the part asked for", async () => {
   const mine = sound("live.webm");
   const { token } = await send({ voice: blob("live.webm"), voicePeaks: [0, 50, 100], voiceSeconds: "999" });
@@ -377,6 +399,31 @@ test("a passcode can be given before the day, and opens nothing early", async ()
   await assert.rejects(unlock(token, "velvet"), /cookies/);
 });
 
+test("a capsule's passcode cannot be walked by waiting, or by asking many servers", async () => {
+  const { token } = await send({ capsule: CAPSULE, passcode: "velvet" });
+  const tries = () => bucket.keys(`capsule/tries/${token}/`).length;
+  // A right one costs nothing.
+  await assert.rejects(unlock(token, "velvet"), /cookies/);
+  assert.equal(tries(), 0);
+  const got = await Promise.all(Array.from({ length: 25 }, () => unlock(token, "wrong")));
+  assert.ok(got.filter((r) => r.status === 403).length <= 20);
+  assert.equal(got.filter((r) => r.status === 429).length, 25 - got.filter((r) => r.status === 403).length);
+  // The hour in memory is over. What is written down is not.
+  while (tries() < 20) put(`capsule/tries/${token}/2026-12-25/${tries()}`, {});
+  at(START + 2 * HOUR);
+  assert.equal((await unlock(token, "velvet")).status, 429);
+  assert.equal(tries(), 20, "and being turned away is not written down");
+  at(START + DAY);
+  assert.equal((await unlock(token, "wrong")).status, 403, "tomorrow there are more");
+  for (let i = 0; tries() < 200; i++) put(`capsule/tries/${token}/2026-12-20/${i}`, {});
+  at(START + 5 * DAY);
+  assert.equal((await unlock(token, "velvet")).status, 429, "but not for ever");
+  at(OPENS + 40 * DAY);
+  await tidy();
+  await tidy();
+  assert.equal(bucket.kept.size, 0, "and they go with the gift");
+});
+
 test("gifts made before there were extras still open, for as long as they said", async () => {
   const { token } = await send();
   const { secret: _s, voice: _v, capsule: _c, ...old } = record(token);
@@ -430,6 +477,16 @@ test("what was never finished is found and cleared; what will not go is tried ag
   assert.deepEqual(await tidy(), { looked: 1, cleared: 1, kept: 0, failed: 0 });
   assert.equal(bucket.keys("capsule/photo").length, 1);
   assert.equal(bucket.keys("capsule/voice").length, 0);
+});
+
+test("more than a page of slips is worked through, past any that will not go", async () => {
+  const token = (i: number) => `c${String(i).padStart(32, "0")}`;
+  const stuck = "a".repeat(40);
+  for (let i = 0; i < 450; i++) put(`capsule/due/2026-12-20/${token(i)}.json`, { files: i < 210 ? [`capsule/photo/${stuck}`] : [] });
+  bucket.breakOn((method, key) => method === "DELETE" && key.endsWith(stuck));
+  assert.deepEqual(await tidy(), { looked: 450, cleared: 240, kept: 0, failed: 210 });
+  bucket.breakOn();
+  assert.deepEqual(await tidy(), { looked: 210, cleared: 210, kept: 0, failed: 0 });
 });
 
 test("a withdrawn capsule's record is cleared too", async () => {

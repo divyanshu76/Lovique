@@ -23,10 +23,12 @@ export function PassGate({ token }: { token: string }) {
       window.location.reload();
       return;
     }
+    // An hour or a day, depending on the gift. The server knows which.
+    const { error } = (await res.json().catch(() => ({}))) as { error?: string };
     setBusy(false);
     setWrong(
       res.status === 429
-        ? "That is a lot of tries. Give it an hour."
+        ? (error ?? "That is a lot of tries. Give it an hour.")
         : "That is not the passcode.",
     );
   };
