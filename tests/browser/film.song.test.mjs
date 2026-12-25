@@ -29,9 +29,14 @@ after(async () => {
   if (!LOOK && dir) rmSync(dir, { recursive: true, force: true });
 });
 
-const samples = async (file) => {
-  const { stdout } = await run("ffmpeg", ["-v", "error", "-i", file, "-vn", "-ac", "1", "-ar", String(RATE), "-f", "f32le", "-"], big);
+/** Both sides, one after the other in turn. To make one of two, ffmpeg adds them up, and that is louder than either. */
+const both = async (file, rate = RATE) => {
+  const { stdout } = await run("ffmpeg", ["-v", "error", "-i", file, "-vn", "-ac", "2", "-ar", String(rate), "-f", "f32le", "-"], big);
   return new Float32Array(stdout.buffer.slice(stdout.byteOffset, stdout.byteOffset + (stdout.length & ~3)));
+};
+const samples = async (file) => {
+  const x = await both(file);
+  return Float32Array.from({ length: x.length >> 1 }, (_, i) => (x[2 * i] + x[2 * i + 1]) / 2);
 };
 const loud = (x, from, to) => Math.sqrt(x.slice(from * RATE, to * RATE).reduce((s, v) => s + v * v, 0) / ((to - from) * RATE));
 
@@ -80,7 +85,7 @@ for (const [id, name] of [["first-rain", "First Rain"], ["moonlight-folded", "Mo
   assert.ok(Math.abs(format.duration - SECONDS) < 0.8, `lasts ${format.duration}`);
 
   const [film, song] = await Promise.all([samples(file), samples(path.join(ROOT, `public/music/${id}.m4a`))]);
-  const peak = film.reduce((m, v) => Math.max(m, Math.abs(v)), 0);
+  const peak = (await both(file, 48_000)).reduce((m, v) => Math.max(m, Math.abs(v)), 0);
   assert.ok(peak < 0.95 && peak > 0.1, `the loudest of it is ${peak}`);
   assert.ok(loud(film, SECONDS - 0.4, SECONDS - 0.1) < loud(film, 25, 33) * 0.35, "it has gone by the end");
 
