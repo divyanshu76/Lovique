@@ -11,10 +11,10 @@
     "test": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --import ./tests/setup.mjs --test \"tests/*.test.ts\"",
     "song": "node --env-file-if-exists=.env.local --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --import ./tests/setup.mjs tools/song.mjs",
     "test:letter": "node --test tests/browser/letter.test.mjs",
-    "test:extras": "node --test tests/browser/extras.sender.test.mjs tests/browser/extras.open.test.mjs",
+    "test:extras": "node --test --test-concurrency=1 tests/browser/extras.sender.test.mjs tests/browser/extras.open.test.mjs",
     "test:finish": "node --test tests/browser/finish.test.mjs",
     "test:share": "node --test tests/browser/share.test.mjs",
-    "test:music": "node --test tests/browser/music.sender.test.mjs tests/browser/music.open.test.mjs",
+    "test:music": "node --test --test-concurrency=1 tests/browser/music.sender.test.mjs tests/browser/music.open.test.mjs",
     "test:film": "node --test --test-concurrency=1 tests/browser/film.test.mjs tests/browser/film.song.test.mjs"
   },
   "dependencies": {

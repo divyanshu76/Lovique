@@ -145,5 +145,7 @@ export const deck = (page) =>
       fromMiddle: Math.hypot(nx - cx, ny - cy), radius: v.width / k / 2, round: v.width / v.height,
       turned: (Math.atan2(m.b, m.a) * 180) / Math.PI,
       time: document.querySelector(".tt-time").textContent,
+      // How much of it has gone, from 0 to 1.
+      part: document.querySelector(".tt-seek input").value / document.querySelector(".tt-seek input").max,
     };
   });

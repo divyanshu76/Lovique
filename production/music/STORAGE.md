@@ -1,9 +1,10 @@
 # Where the eleven songs live
 
 As of 25 December 2026 the private bucket `lovique-music` **exists**, and sound has been sent to it and
-fetched back unchanged. It holds a record for each of the eleven songs, every one saying "not licensed", and
-no recording and no cover yet: the site shows the covers from its own files. The site has no key for the
-bucket. So the eleven songs are listed, and none of them plays. Who has to give leave, and for what, is in
+fetched back unchanged. It holds the cover and the record of each of the eleven songs, every record saying
+"not licensed", and no recording. The site shows the covers from its own files. Its key
+has been tried on the bucket with `npm run song -- try`: it reads, and can do nothing else. The eleven songs are
+listed, and none of them plays. Who has to give leave, and for what, is in
 [`LICENSING.md`](LICENSING.md).
 
 ## Two buckets, with nothing in common

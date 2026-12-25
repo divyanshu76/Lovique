@@ -149,7 +149,7 @@ export function GiftExperience({
     let gone = false;
     const id = window.setInterval(async () => {
       const at = sounds.map((s) => s.now().at);
-      if (!at.includes("playing") && (document.hidden || !at.some((a) => a === "paused" || a === "ended"))) return;
+      if (!at.includes("playing") && (document.hidden || !at.some((a) => a === "loading" || a === "paused" || a === "ended"))) return;
       if (!(await closed()) || gone) return;
       window.clearInterval(id);
       for (const s of sounds) s.end();

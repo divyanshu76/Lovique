@@ -596,7 +596,9 @@ test("at every width the player and the part fit, stay in shape and keep apart",
     assert.equal(await overflow(page), 0, String(width));
     const d = await deck(page);
     assert.ok(Math.abs(d.round - 1) < 0.01, `${width}: round`);
-    assert.ok(d.fromMiddle > 113 && d.fromMiddle < 124, `${width}: the needle is at ${d.fromMiddle}`);
+    // From the first groove at 122 to the last at 56, however long it took to get here. The arm glides, so it is a little behind.
+    const groove = 122 - 66 * d.part;
+    assert.ok(Math.abs(d.fromMiddle - groove) < 5, `${width}: the needle is at ${d.fromMiddle}, and should be at ${groove}`);
     assert.deepEqual(await crowded(page), [], String(width));
     // Both ends of the part can be taken hold of, even at the very beginning.
     for (const end of await page.locator(".clip-grip").all()) {
