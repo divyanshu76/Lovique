@@ -14,7 +14,7 @@
  *   g/…  the record. Holds hashes, never the secrets themselves.
  *
  * A rule on the bucket deletes everything under p/ and g/ after a day, which
- * is right for a gift that is open for twenty minutes and would be the end of
+ * is right for a gift that is open for an hour and would be the end of
  * one that is waiting for a birthday. So a capsule is kept somewhere the rule
  * does not reach, in capsule/photo, capsule/voice and capsule/gift, and is
  * cleared out by `tidy.ts` instead. A recording in an ordinary gift goes in

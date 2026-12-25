@@ -61,7 +61,6 @@ export async function openSite({ hosting = true } = {}) {
       // Said even when there are none, or Next would take them from .env.local.
       ...(hosting ? SONGS : Object.fromEntries(Object.keys(SONGS).map((k) => [k, ""]))),
       GIFT_COOKIE_SECRET: "test",
-      GIFT_LIFETIME_MINUTES: "",
     },
   });
   const base = `http://localhost:${port}`;

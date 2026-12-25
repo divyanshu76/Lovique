@@ -30,6 +30,28 @@ export function angleAt(radius: number): number {
 }
 /** Off the record and beside it, along the edge of the deck. */
 export const AT_REST = 93;
+
+/** The arm: how far round, and how far down, from 0 lifted to 1 with the needle in the groove. */
+export interface Arm { angle: number; down: number }
+export const RESTING: Arm = { angle: AT_REST, down: 0.4 };
+/** From its rest to the record, back again, and from one place in a song to another. In milliseconds. */
+export const TAKES = { groove: 420, rest: 520, hop: 170 } as const;
+
+/** Less time for less of a way, but never so little that it would be seen to jump. */
+export const reachOf = (from: Arm, to: Arm) => Math.min(1, Math.max(0.4, Math.abs((from.angle - to.angle) / (AT_REST - armAngle(0)))));
+
+/**
+ * Part of the way from one place to another, `x` from 0 to 1. It is lifted, taken
+ * across, and let down, the way a hand would do it. Where it is going may itself
+ * be moving, since the song goes on, and it is there on the last step whatever.
+ */
+export function swung(from: Arm, to: Arm, x: number): Arm {
+  if (x >= 1) return to;
+  const t = Math.max(0, x);
+  const over = Math.min(1, t / 0.86), e = over * over * (3 - 2 * over);
+  const lifted = from.down * Math.max(0, 1 - t / 0.18), lowered = to.down * Math.max(0, (t - 0.72) / 0.28);
+  return { angle: from.angle + (to.angle - from.angle) * e, down: Math.max(lifted, lowered) };
+}
 /** `part` is how much of the song has gone, from 0 to 1. */
 export const armAngle = (part: number) => angleAt(outer + (inner - outer) * Math.min(1, Math.max(0, part)));
 

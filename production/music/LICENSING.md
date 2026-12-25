@@ -43,7 +43,7 @@ Get these in the agreement as well:
 - [ ] **which countries.** Gifts are opened anywhere. Leave for India only is workable, and then the
       song plays only for people in India and is never in the video
 - [ ] the first and last day, and that gifts already sent may play until the last day
-- [ ] leave for **the sender to choose which 10 to 30 seconds** are played, from anywhere in the song. Some
+- [ ] leave for **the sender to choose which part, up to 60 seconds,** is played, from anywhere in the song. Some
       labels allow only a part that they have chosen themselves
 - [ ] that the label answers for the singers' and writers' shares, or a list of who else to pay
 - [ ] the recording itself, from them: a WAV, 44.1 kHz or more, in stereo
@@ -122,7 +122,7 @@ eleven, and to Dilruba Dilnasheen and KALYANI first: `npm run song -- check` ref
 >
 > [song, artist, ISRC]
 >
-> **Use:** we would keep one copy of each on private storage. The sender chooses 10 to 30 seconds from
+> **Use:** we would keep one copy of each on private storage. The sender chooses up to 60 seconds from
 > anywhere in the song, and our website streams that part to them and to the person who opens the gift. The
 > whole song is never sent, and there is no way to download it from the page. An ordinary gift is open for 20
 > minutes, and one sealed for a date for 30 days. The website is commercial.

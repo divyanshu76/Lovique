@@ -278,11 +278,11 @@ leaves the device.
 
 ### How long it lasts
 
-Twenty minutes from the moment it is made, and as many openings as anyone likes in that
-time. `GIFT_LIFETIME_MINUTES` changes it, between 15 and 20; anything outside is brought
-back in. `createdAt` and `expiresAt` are written once, by the server, and compared with the
-server's own clock whenever the page, the passcode or the photograph is asked for. Opening a
-gift writes nothing, so opening it cannot use it up or keep it alive.
+An hour from the moment it is made, and as many openings as anyone likes in that time
+([`lifetime.ts`](src/lib/gift/lifetime.ts)). The sender sees how much of it is left. `createdAt`
+and `expiresAt` are written once, by the server, and compared with the server's own clock
+whenever the page, the passcode, the photograph or a sound is asked for. Opening a gift writes
+nothing, so opening it cannot use it up or keep it alive.
 
 After that the link answers **410 Gone** with a page that says so, and the photograph's
 own address answers 410 with nothing. [`proxy.ts`](src/proxy.ts) does the first of those,
@@ -327,7 +327,7 @@ Where a gift is in its life is worked out on every request and never stored:
 | | ordinary gift | sealed gift |
 | --- | --- | --- |
 | locked | never | until its moment |
-| open | 20 minutes from being made | 30 days from its moment |
+| open | 60 minutes from being made | 30 days from its moment |
 | expired | after that, 410 | after that, 410 |
 | withdrawn | at any time, at once | at any time, at once |
 
@@ -338,7 +338,7 @@ Where a gift is in its life is worked out on every request and never stored:
 | the photograph | `p/<random>` in a private bucket | nobody directly; only through a route that re-checks the token, the expiry and the passcode on every request |
 | the voice | `p/voice/<random>` | the same |
 | the part chosen of a song from the sender's device | `music/gift/<random>` | the same. The rest of the song, and what was written inside the file, are never sent |
-| one of the eleven songs, once there is leave to play it | `songs/<id>/` in a second private bucket, which the site can only read | 10 to 30 seconds at a time, anyone in the countries it covers, while the agreement lasts. The whole of it and the agreement, nobody |
+| one of the eleven songs, once there is leave to play it | `songs/<id>/` in a second private bucket, which the site can only read | up to 60 seconds at a time, anyone in the countries it covers, while the agreement lasts. The whole of it and the agreement, nobody |
 | the record | `g/<token>.json` | nobody directly; hashes only, never a passcode or a manage key. The letter and the hidden message are in it as they were written |
 | photograph, voice and record, if it is sealed | `capsule/photo`, `capsule/voice`, `capsule/gift` | the same, and not before the day |
 | what to look at, and when | `capsule/due/<day>/<token>.json` | nobody |
@@ -390,7 +390,7 @@ date, renew it before then.
 ### The songs
 
 There are eleven, in [`catalogue.ts`](src/lib/music/catalogue.ts), and one that the sender brings. Of
-either, the sender chooses a part, 10 to 30 seconds from anywhere in it and 25 to begin with, on a picture of the
+either, the sender chooses a part, up to 60 seconds from anywhere in it and 30 to begin with, on a picture of the
 whole song. Where it begins and how long it is are kept with the gift, and that part is all that is ever sent to
 anybody.
 
@@ -416,7 +416,7 @@ whole world. The site cannot tell whether what you write there is so.
 
 Whom to ask for each song, and for what, is in [`LICENSING.md`](production/music/LICENSING.md).
 
-**Choose from device**: WAV, MP3, M4A, AAC or Ogg, 10 seconds to 12 minutes and up to 150 MB. The file is opened,
+**Choose from device**: WAV, MP3, M4A, AAC or Ogg, up to 12 minutes and 150 MB. The file is opened,
 played and cut on the device, and never leaves it. Only the part that was chosen is sent, made anew, so nothing
 that was written in the file, such as a buyer's name or a picture, goes with it. It goes only with the gift, once
 the sender has said that it is theirs to share. That is their word and not a licence, so it is never put in the video.

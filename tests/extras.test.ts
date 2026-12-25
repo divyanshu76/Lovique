@@ -132,7 +132,7 @@ test("the hidden message comes from its own address, and only while the gift is 
   assert.match(res.headers.get("cache-control") ?? "", /private, no-store/);
   assert.deepEqual(await res.json(), { message: SECRET.message });
   assert.doesNotMatch(await (await when(token)).text(), /lamp/, "asking about the gift does not tell it");
-  at(START + 20 * MINUTE);
+  at(START + 60 * MINUTE);
   const late = await secret(token);
   assert.equal(late.status, 410);
   assert.equal(await late.text(), "");
@@ -237,7 +237,7 @@ test("a voice is kept privately and given back whole, or in the part asked for",
     assert.deepEqual(Buffer.from(await part.arrayBuffer()), Buffer.from(mine.slice(from, to + 1)), range);
   }
   assert.equal((await voice(token, { range: "bytes=9999999-" })).status, 416);
-  at(START + 20 * MINUTE);
+  at(START + 60 * MINUTE);
   assert.equal((await voice(token)).status, 410);
 });
 
@@ -349,7 +349,7 @@ test("a capsule stays shut until its moment, and nothing in it is given out", as
   assert.equal(sent.lasts, OPENS + 30 * DAY - START);
   assert.deepEqual(record(token).capsule, { opensAt: new Date(OPENS).toISOString(), zone: "Asia/Kolkata", note: CAPSULE.note });
 
-  // Long after twenty minutes, and until the last millisecond.
+  // Long after an hour, and until the last millisecond.
   for (const ms of [START, START + 21 * MINUTE, START + 2 * DAY, OPENS - 1]) {
     at(ms);
     for (const route of [photo, voice, secret]) {
@@ -432,7 +432,7 @@ test("gifts made before there were extras still open, for as long as they said",
   assert.equal((await photo(token)).status, 200);
   assert.equal((await secret(token)).status, 404);
   assert.equal((await voice(token)).status, 404);
-  at(START + 20 * MINUTE);
+  at(START + 60 * MINUTE);
   assert.equal((await photo(token)).status, 410);
 });
 

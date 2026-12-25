@@ -122,7 +122,7 @@ test("the part that was chosen is what plays: from its beginning, to its end, an
   // It runs out by itself, and stays quiet.
   await at(her.page, "ended");
   assert.deepEqual(await playing(her.page), []);
-  await her.page.waitForTimeout(500);
+  await her.page.waitForTimeout(800);
   assert.equal((await deck(her.page)).arm, "rest");
   // Whatever else is asked for at that address, it is that part and no other.
   const sent = async (more) => Buffer.from(await (await fetch(`${gift.api}/music${more}`)).arrayBuffer());
@@ -274,7 +274,7 @@ test("the song stops when the gift is taken back or runs out, and cannot be star
   await her.page.waitForTimeout(700);
   assert.deepEqual(await playing(her.page), []);
   assert.equal((await playing(him.page)).length, 1, "nobody else's does");
-  site.later(21);
+  site.later(61);
   await at(him.page, "trouble");
   assert.deepEqual(await playing(him.page), []);
 });

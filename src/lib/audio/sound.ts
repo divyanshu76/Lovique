@@ -38,6 +38,10 @@ export class Sound<S extends SoundState = SoundState> implements Speaker {
   protected audio: HTMLAudioElement | null = null;
   private heard = new Set<() => void>();
   private over = false;
+  /** Counting down to the first note, for one that is being held back. */
+  private cue: number | null = null;
+  /** Whether the element there is now has been started inside a press before. */
+  private asked = false;
 
   /** `src` may be a way of making it, for what is only worth making if it is played. */
   constructor(private src: string | (() => string), first: S, private noun: string) {
@@ -54,10 +58,16 @@ export class Sound<S extends SoundState = SoundState> implements Speaker {
     return this.src;
   }
   protected say(change: Partial<S>) {
-    this.state = { ...this.state, trouble: null, ...change };
+    const was = this.state;
+    this.state = { ...was, trouble: null, ...change };
+    this.changed(was);
     for (const fn of this.heard) fn();
   }
-  private put(change: Partial<SoundState>) {
+  /** Before anybody is told, for whatever has to have moved with it. */
+  protected changed(was: S) {
+    void was;
+  }
+  protected put(change: Partial<SoundState>) {
     this.say(change as Partial<S>);
   }
 
@@ -70,24 +80,61 @@ export class Sound<S extends SoundState = SoundState> implements Speaker {
     else this.play();
   };
 
-  hush = () => this.audio?.pause();
+  /** Said at once and not when the browser gets round to it, so that a second press is never taken for the first. */
+  hush = () => {
+    if (!this.going) return;
+    this.uncue();
+    this.audio?.pause();
+    this.put({ at: "paused", seconds: this.audio?.currentTime ?? 0 });
+  };
 
   again = () => {
+    const going = this.state.at === "playing";
+    if (going) this.put({ seconds: 0 });
     if (this.audio) this.audio.currentTime = 0;
-    this.play();
+    if (!going) this.play();
   };
+
+  /** How long to hold the first note back, in milliseconds. */
+  protected lead(unasked: boolean): number {
+    void unasked;
+    return 0;
+  }
+  protected uncue() {
+    if (this.cue !== null) clearTimeout(this.cue);
+    this.cue = null;
+  }
 
   /** `unasked` when no one pressed play: then being refused is not a fault. */
   protected play(unasked = false) {
     if (this.over) return;
     takeFloor(this);
-    // Told to load and play inside the press itself. Safari counts the sound as
-    // asked for only if nothing was waited for in between.
+    this.uncue();
     if (this.state.at === "trouble") this.drop();
     const audio = (this.audio ??= this.make());
     if (this.state.at === "ended") audio.currentTime = 0;
     this.put({ at: "loading" });
-    audio.play().catch((err: Error) => {
+    const wait = this.lead(unasked);
+    if (wait <= 0) return this.start(audio, unasked);
+    // Held back, but asked for inside the press itself, which is the only time
+    // Safari listens. It also sets the sound on its way in the meantime.
+    if (!this.asked) {
+      audio.play().catch(() => {});
+      audio.pause();
+      this.asked = true;
+    }
+    this.cue = window.setTimeout(() => {
+      this.cue = null;
+      if (audio === this.audio) this.start(audio, false);
+    }, wait);
+  }
+
+  private start(audio: HTMLAudioElement, unasked: boolean) {
+    this.asked = true;
+    const begun = () => {
+      if (audio === this.audio && !audio.paused && audio.readyState >= 3 && this.state.at === "loading") this.put({ at: "playing" });
+    };
+    audio.play().then(begun, (err: Error) => {
       // Pausing before it had begun is not something going wrong.
       if (err.name === "AbortError" || audio !== this.audio) return;
       if (unasked && err.name === "NotAllowedError") {
@@ -102,11 +149,12 @@ export class Sound<S extends SoundState = SoundState> implements Speaker {
     audio.preload = "none";
     audio.src = this.from;
     const on = (type: string, fn: () => void) => audio.addEventListener(type, () => audio === this.audio && fn());
-    const quiet = () => this.state.at === "trouble" || this.state.at === "blocked";
-    on("playing", () => this.put({ at: "playing" }));
-    on("waiting", () => !audio.paused && this.put({ at: "loading" }));
-    on("pause", () => !audio.ended && !quiet() && this.put({ at: "paused", seconds: audio.currentTime }));
-    on("timeupdate", () => !quiet() && this.state.at !== "ended" && this.put({ seconds: audio.currentTime }));
+    // The browser tells of things a moment after they were so. What is believed
+    // is how the element stands now, and never a pause or a start since undone.
+    on("playing", () => !audio.paused && this.put({ at: "playing" }));
+    on("waiting", () => !audio.paused && this.state.at === "playing" && this.put({ at: "loading" }));
+    on("pause", () => audio.paused && !audio.ended && this.cue === null && this.going && this.put({ at: "paused", seconds: audio.currentTime }));
+    on("timeupdate", () => (this.state.at === "playing" || this.state.at === "paused") && this.put({ seconds: audio.currentTime }));
     on("ended", () => {
       leaveFloor(this);
       this.put({ at: "ended", seconds: audio.currentTime });
@@ -119,6 +167,7 @@ export class Sound<S extends SoundState = SoundState> implements Speaker {
   private async wrong(name: string) {
     if (this.state.at === "trouble") return;
     const audio = this.audio;
+    this.uncue();
     leaveFloor(this);
     this.put({ at: "trouble", trouble: `The ${this.noun} could not be played.` });
     if (name === "NotAllowedError") return this.put({ at: "trouble", trouble: "Your browser stopped it. Press play once more." });
@@ -137,7 +186,9 @@ export class Sound<S extends SoundState = SoundState> implements Speaker {
 
   private drop() {
     const audio = this.audio;
+    this.uncue();
     this.audio = null;
+    this.asked = false;
     if (!audio) return;
     audio.pause();
     audio.removeAttribute("src");

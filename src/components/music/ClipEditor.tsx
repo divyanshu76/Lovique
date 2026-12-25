@@ -4,24 +4,24 @@
  * Choosing which part of a song it is.
  *
  * The whole song is drawn twice. The narrow one is all of it at once, for going
- * to the other end of it in one press. The tall one is the three quarters of a
- * minute round the part, where a second is wide enough to take hold of. It is
- * still while somebody is holding it, and only afterwards moves along.
+ * to the other end of it in one press. The tall one is what lies round the part,
+ * closer to for a short one, so that a second is wide enough to take hold of. It
+ * is still while somebody is holding it, and only afterwards moves along.
  */
 import { useId, useMemo, useState, type KeyboardEvent, type PointerEvent } from "react";
 import { CLIP, exactly, moved, readHeights, type Clip } from "@/lib/music/clip";
 import type { MusicSound } from "@/lib/music/player";
 import { useMusic } from "./Turntable";
 
-/** How much of the song the tall one shows, in seconds. */
-const VIEW = 46;
-/** And how far past either end of it, so that a handle at the very end can be taken hold of. */
-const PAST = 5;
+/** How much of the song the tall one shows, in seconds: three times the part, within reason. */
+const VIEW = { least: 18, most: 90 };
+/** And how much of that may be past either end of it, so that a handle at the very end can be taken hold of. */
+const PAST = 0.12;
 const bars = (tall: readonly number[]) =>
   tall.map((v, i) => { const h = Math.max(3, v * 92); return `M${i + 0.5} ${50 - h / 2}v${h}`; }).join("");
 const percent = (part: number) => `${(part * 100).toFixed(3)}%`;
 
-type Hold = { what: "start" | "end" | "all"; x: number; from: number; perPixel: number; view: number };
+type Hold = { what: "start" | "end" | "all"; x: number; from: number; perPixel: number; view: number; span: number };
 
 export function ClipEditor({ seconds, heights, clip, sound, onChange }: {
   /** How long the whole song is. */
@@ -34,11 +34,11 @@ export function ClipEditor({ seconds, heights, clip, sound, onChange }: {
   const id = useId();
   const [hold, setHold] = useState<Hold | null>(null);
   const { at, seconds: heard } = useMusic(sound);
-  const span = Math.min(VIEW, seconds + 2 * PAST);
   const { start, length } = clip, end = start + length;
+  const span = hold?.span ?? Math.min(Math.max(VIEW.least, Math.min(VIEW.most, length * 3)), seconds / (1 - 2 * PAST));
   const near = Math.min(600, Math.round((seconds / span) * 92));
   const [tall, narrow] = useMemo(() => [bars(readHeights(heights, near)), bars(readHeights(heights, 120))], [heights, near]);
-  const view = hold?.view ?? Math.max(-PAST, Math.min(seconds + PAST - span, start + length / 2 - span / 2));
+  const view = hold?.view ?? Math.max(-PAST * span, Math.min(seconds + PAST * span - span, start + length / 2 - span / 2));
   const needle = at === "playing" || at === "paused" || at === "loading" ? start + heard : null;
 
   const take = (what: Hold["what"]) => (e: PointerEvent<HTMLElement>) => {
@@ -48,7 +48,7 @@ export function ClipEditor({ seconds, heights, clip, sound, onChange }: {
     e.currentTarget.setPointerCapture(e.pointerId);
     e.currentTarget.focus({ preventScroll: true });
     const wide = e.currentTarget.closest(".clip-near")!.getBoundingClientRect().width;
-    setHold({ what, x: e.clientX, from: what === "end" ? end : start, perPixel: span / wide, view });
+    setHold({ what, x: e.clientX, from: what === "end" ? end : start, perPixel: span / wide, view, span });
   };
   const drag = (e: PointerEvent<HTMLElement>) => {
     if (hold) onChange(moved(clip, hold.what, hold.from + (e.clientX - hold.x) * hold.perPixel, seconds));
@@ -57,7 +57,8 @@ export function ClipEditor({ seconds, heights, clip, sound, onChange }: {
 
   const nudge = (what: Hold["what"]) => (e: KeyboardEvent) => {
     const now = what === "end" ? end : start;
-    const by = { ArrowLeft: -0.5, ArrowDown: -0.5, ArrowRight: 0.5, ArrowUp: 0.5, PageDown: -5, PageUp: 5, Home: -seconds, End: seconds }[e.key];
+    const step = e.shiftKey ? 0.1 : 0.5;
+    const by = { ArrowLeft: -step, ArrowDown: -step, ArrowRight: step, ArrowUp: step, PageDown: -5, PageUp: 5, Home: -seconds, End: seconds }[e.key];
     if (by === undefined) return;
     e.preventDefault();
     onChange(moved(clip, what, now + by, seconds));
@@ -71,7 +72,7 @@ export function ClipEditor({ seconds, heights, clip, sound, onChange }: {
       "aria-valuenow": Math.round(now * 10) / 10, "aria-valuetext": exactly(now), "aria-describedby": `${id}-says`, onKeyDown: nudge(what), ...held(what),
     };
   };
-  const part = { "--from": percent(start / seconds), "--wide": percent(length / seconds), "--after": percent(1 - end / seconds) } as React.CSSProperties;
+  const part = { "--from": percent(start / seconds), "--wide": percent(length / seconds), "--after": percent(1 - end / seconds), "--part": length / span } as React.CSSProperties;
 
   return (
     <div className="clip" role="group" aria-labelledby={`${id}-name`} style={part}>
@@ -102,7 +103,7 @@ export function ClipEditor({ seconds, heights, clip, sound, onChange }: {
           <svg viewBox={`0 0 ${near} 100`} preserveAspectRatio="none" aria-hidden="true"><path d={tall} /></svg>
           <div className="clip-part" {...slider("all", "Slide the part along the song")} />
           <svg className="clip-chosen" viewBox={`0 0 ${near} 100`} preserveAspectRatio="none" aria-hidden="true"><path d={tall} /></svg>
-          {length < CLIP.most && start + CLIP.most <= seconds ? <span className="clip-most" style={{ left: percent((start + CLIP.most) / seconds) }} aria-hidden="true"><i>30 s</i></span> : null}
+          {length < CLIP.most && start + CLIP.most <= seconds ? <span className="clip-most" style={{ left: percent((start + CLIP.most) / seconds) }} aria-hidden="true"><i>{CLIP.most} s</i></span> : null}
           {needle !== null ? <span className="clip-needle" style={{ left: percent(needle / seconds) }} aria-hidden="true" /> : null}
           <div className="clip-grip" data-end="start" {...slider("start", "Where it begins")}><span /></div>
           <div className="clip-grip" data-end="end" {...slider("end", "Where it ends")}><span /></div>

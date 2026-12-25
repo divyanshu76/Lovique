@@ -83,13 +83,12 @@
   box-shadow: 2px 4px 6px rgb(48 36 28 / 0.5), 5px 9px 16px -3px rgb(48 36 28 / 0.42);
 }
 .tt-arm { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
-.tt-swing { transition: transform 0.95s cubic-bezier(0.45, 0.05, 0.25, 1); }
-/* What shows that it is down is its shadow, which it is then nearly touching. */
-.tt-arm-shade { opacity: 0.2; transform: translate(6px, 11px); filter: blur(3px); transition: transform 0.4s ease, opacity 0.4s ease; }
-.tt-arm-body { transition: transform 0.4s ease; transform: translate(-0.5px, -1.5px); }
-.tt-arm[data-arm="down"] .tt-arm-shade { opacity: 0.36; transform: translate(2.5px, 4.5px); transition-delay: 0.7s; }
-.tt-arm[data-arm="down"] .tt-arm-body { transform: none; transition-delay: 0.7s; }
-.tt-arm[data-arm="rest"] .tt-arm-shade { opacity: 0.26; transform: translate(4px, 7px); }
+/* What shows that it is down is its shadow, which it is then nearly touching.
+   How far down is said by the player, picture by picture. Nothing here has a
+   time of its own: see `Tonearm`. */
+.tt-arm { --down: 0.4; }
+.tt-arm-shade { opacity: calc(0.2 + 0.16 * var(--down)); transform: translate(calc(6px - 3.5px * var(--down)), calc(11px - 6.5px * var(--down))); filter: blur(3px); }
+.tt-arm-body { transform: translate(calc(-0.5px * (1 - var(--down))), calc(-1.5px * (1 - var(--down)))); }
 .tt-lamp {
   position: absolute;
   right: 4.2%;
@@ -166,7 +165,21 @@
 .tt-play svg { width: 1.6rem; height: 1.6rem; }
 .tt-set { display: flex; align-items: center; justify-content: space-between; gap: 1rem; min-height: 2.75rem; padding: 0 0.3rem; }
 .tt-power { display: flex; flex: none; align-items: center; gap: 0.6rem; font-size: 0.84rem; white-space: nowrap; color: var(--ink-2); }
-.tt-volume { flex: 0 1 8.5rem; }
+.tt-loud { display: flex; flex: 0 1 11.5rem; align-items: center; justify-content: flex-end; gap: 0.45rem; min-width: 0; }
+.tt-volume { flex: 1 1 0; }
+/* Only for a song that is slow to come. One that begins at once does not flicker first. */
+.tt-play { position: relative; }
+.tt[data-at="loading"] .tt-play::after {
+  content: "";
+  position: absolute;
+  inset: 0.28rem;
+  border: 2.6px solid rgb(109 57 47 / 0.2);
+  border-top-color: currentColor;
+  border-radius: 50%;
+  opacity: 0;
+  animation: voice-turn 0.9s linear infinite, tt-slow 0.2s 0.7s forwards;
+}
+@keyframes tt-slow { to { opacity: 1; } }
 .tt-says { font-size: 0.84rem; line-height: 1.45; text-align: center; color: #8c3f32; }
 .tt-says:has(.sr-only) { height: 0; }
 
@@ -256,7 +269,6 @@
   border-radius: 1rem;
   box-shadow: 1px 2px 5px rgb(101 80 60 / 0.3), 3px 7px 12px -5px rgb(101 80 60 / 0.35);
 }
-.song[data-can="false"] .song-sleeve { filter: saturate(0.62); opacity: 0.82; }
 .song-words { display: grid; align-self: end; }
 .song-title { display: block; font: 600 1.02rem / 1.25 var(--font-brand); overflow-wrap: anywhere; }
 .song-film, .song-by { display: block; font-size: 0.82rem; line-height: 1.4; color: var(--ink-2); overflow-wrap: anywhere; }
@@ -265,13 +277,16 @@
 .song-hear { display: inline-flex; align-items: center; gap: 0.25rem; color: #8c3f32; }
 .song-hear svg { width: 1rem; height: 1rem; }
 .songs-note[data-known="false"] { visibility: hidden; }
-.song-not { font-weight: 500; color: var(--ink-2); }
+.song-own { font-weight: 600; color: var(--ink-2); text-decoration: underline; text-decoration-color: rgb(101 113 102 / 0.4); text-underline-offset: 0.22em; }
+.song-card:hover .song-own { color: var(--ink); }
 .song-chosen { padding: 0.05rem 0.55rem; border-radius: 999px; color: #fff; background: #97503f; }
 .song-why { padding: 0 0.95rem 0.95rem; font-size: 0.85rem; line-height: 1.5; color: var(--ink-2); }
 .song-why .link { margin-top: 0.3rem; font-size: 0.88rem; }
 
 @media (max-width: 23rem) {
   .tt-keys { gap: 0.15rem; }
+  .tt-set { flex-wrap: wrap; gap: 0.2rem 1rem; }
+  .tt-loud { flex: 1 1 100%; }
   .tt-play { width: 3.4rem; height: 3.4rem; }
 }
 
@@ -328,10 +343,13 @@
   cursor: grab;
 }
 .clip-near[data-held="all"] .clip-part { cursor: grabbing; background: rgb(243 195 178 / 0.68); }
-/* As wide as a thumb, and drawn narrower than it is. */
+/* As wide as a thumb, and drawn narrower than it is. They lie a little way into
+   the part, and less the shorter it is, so that neither is ever on the other. */
+.clip-near { container-type: inline-size; }
+.clip-grip { --in: clamp(0rem, (var(--part) * 100cqw - 1.2rem) / 2, 0.8rem); }
 .clip-grip { position: absolute; inset-block: 0; z-index: 1; display: grid; width: 2.75rem; justify-items: end; cursor: ew-resize; }
-.clip-grip[data-end="start"] { left: calc(var(--from) - 1.95rem); }
-.clip-grip[data-end="end"] { right: calc(var(--after) - 1.95rem); justify-items: start; }
+.clip-grip[data-end="start"] { left: calc(var(--from) - 2.75rem + var(--in)); }
+.clip-grip[data-end="end"] { right: calc(var(--after) - 2.75rem + var(--in)); justify-items: start; }
 .clip-grip span {
   position: relative;
   width: 0.8rem;

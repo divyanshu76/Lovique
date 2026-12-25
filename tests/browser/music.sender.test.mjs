@@ -7,6 +7,7 @@
  */
 import { after, afterEach, before, test } from "node:test";
 import assert from "node:assert/strict";
+import { armAngle } from "../../src/lib/music/tonearm.ts";
 import { DESKTOP, KNOWN, PHONE, PLAY, license, openChrome, openSite, uniquePhoto, wrap } from "./harness.mjs";
 import { WIDTHS, byThrees, crowd, crowded, deck, keep, listening, overflow, pitch, playing, sound } from "./people.mjs";
 
@@ -76,7 +77,7 @@ test("all eleven are on the shelf, are found, and none pretends to play", async 
   assert.deepEqual(await page.locator(".song .song-title").allTextContents(), ELEVEN.map((id) => KNOWN[id].title));
   assert.deepEqual(await page.locator(".song .song-film").allTextContents(), ELEVEN.map((id) => KNOWN[id].artist));
   // Said of each once the server has answered, and not before.
-  const cannot = page.locator('.song[data-can="false"]').getByText("Not available to play");
+  const cannot = page.locator('.song[data-can="false"]').getByText("Use your own copy");
   await cannot.last().waitFor();
   assert.equal(await cannot.count(), 11);
   assert.equal(await page.locator(".song").getByText("Preview").count(), 0);
@@ -90,7 +91,7 @@ test("all eleven are on the shelf, are found, and none pretends to play", async 
   keep("shelf-desktop", await page.screenshot());
 
   await page.locator(".song-card", { hasText: "Gehra Hua" }).click();
-  await page.getByText("We do not have the rights to play this recording").waitFor();
+  await page.getByText("We do not have permission to play this recording").waitFor();
   assert.equal(await page.locator(".tt").count(), 0, "no player for what cannot be played");
   assert.deepEqual(await playing(page), []);
   assert.ok(!asked.some((p) => p.startsWith("/api/music/") || p.startsWith("/music/")), "and nothing was fetched");
@@ -128,7 +129,7 @@ test("the record turns, the needle follows the music, and every control does wha
   assert.equal((await playing(page)).length, 1);
   assert.match(await page.locator(".tt .vinyl-label img").getAttribute("src"), /covers\/khat\.webp$/, "the card's own picture on the label");
 
-  // Paused: silent, and still at once, with the needle lifted where it was.
+  // Paused: silent, and still at once, with the needle left lying where it was.
   await by(page, "button", "Pause").click();
   await at(page, "paused");
   const three = await deck(page);
@@ -136,14 +137,15 @@ test("the record turns, the needle follows the music, and every control does wha
   const four = await deck(page);
   assert.equal(three.turned, four.turned, "it stopped with the music");
   assert.equal(three.time, four.time);
-  assert.equal(four.arm, "up");
+  assert.equal(four.arm, "down");
+  assert.ok(Math.abs(three.fromMiddle - four.fromMiddle) < 0.01);
   assert.deepEqual(await playing(page), []);
 
   // Half way through is half way in.
   const line = page.getByRole("slider", { name: "Where in the song", exact: true });
-  await line.fill("12.5");
-  await page.waitForTimeout(1100);
-  assert.equal((await deck(page)).time, "0:12");
+  await line.fill("15");
+  await page.waitForTimeout(400);
+  assert.equal((await deck(page)).time, "0:15");
   const half = (await deck(page)).fromMiddle;
   assert.ok(half > 84 && half < 94, String(half));
 
@@ -169,7 +171,7 @@ test("the record turns, the needle follows the music, and every control does wha
   await at(page, "playing");
 
   // At the end everything stops, and goes back to where it began.
-  await line.fill("24.6");
+  await line.fill("29.6");
   await at(page, "ended");
   await page.waitForTimeout(1300);
   const end = await deck(page);
@@ -196,35 +198,195 @@ test("the record turns, the needle follows the music, and every control does wha
   assert.deepEqual(wrong, []);
 });
 
+/** Everything there is to see and hear of the player, once for every picture the screen shows. */
+function watching() {
+  const seen = (window.__seen = []);
+  const look = () => {
+    const tt = document.querySelector(".tt"), arm = tt?.querySelector(".tt-arm");
+    if (arm) {
+      const m = new DOMMatrix(getComputedStyle(tt.querySelector(".vinyl-disc")).transform);
+      const a = window.__heard.now();
+      seen.push({ t: performance.now(), at: tt.dataset.at, arm: arm.dataset.arm, angle: Number(arm.dataset.angle), turned: (Math.atan2(m.b, m.a) * 180) / Math.PI, quiet: !a || a.paused, time: a?.currentTime ?? 0 });
+    }
+    requestAnimationFrame(look);
+  };
+  requestAnimationFrame(look);
+}
+/** Press this key of the player, and give back what was seen for so long after, counted from the press. */
+const press = (page, name, ms) =>
+  page.evaluate(async ([name, ms]) => {
+    window.__seen.length = 0;
+    const from = performance.now();
+    document.querySelector(`.tt-key[aria-label="${name}"]`).click();
+    const a = window.__heard.now(), now = { at: document.querySelector(".tt").dataset.at, quiet: !a || a.paused };
+    await new Promise((r) => setTimeout(r, ms));
+    return { now, seen: window.__seen.map((s) => ({ ...s, t: s.t - from })) };
+  }, [name, ms]);
+
+test("the needle goes over at once, the music comes as it lands, and the record turns only while there is music", async (t) => {
+  agree("khat");
+  const { page, wrong } = await atTable(DESKTOP, MOVING);
+  await page.evaluate(watching);
+  await shelf(page);
+  await card(page, "Khat").click();
+  await at(page, "playing");
+  await page.waitForTimeout(900);
+
+  // Stop: silent there and then, and the arm goes home by itself.
+  const stop = await press(page, "Stop", 900);
+  assert.equal(stop.now.quiet, true);
+  const [still, home] = [stop.seen.filter((s) => s.t > 60), stop.seen.at(-1)];
+  assert.ok(still.every((s) => s.at === "idle" && s.turned === still[0].turned), "the record stands");
+  assert.deepEqual([home.arm, home.time, home.angle], ["rest", 0, 93]);
+  assert.ok(stop.seen.find((s) => s.arm === "rest").t < 700, "home in good time");
+
+  // Play.
+  const { seen } = await press(page, "Play", 1800);
+  const first = seen.find((s) => s.angle !== 93).t, down = seen.find((s) => s.arm === "down").t;
+  const music = seen.find((s) => s.at === "playing"), turn = seen.find((s, i) => i && s.turned !== seen[i - 1].turned).t;
+  t.diagnostic(`it moves after ${first.toFixed(0)} ms, is down after ${down.toFixed(0)}, the music is there after ${music.t.toFixed(0)}, and the record turns after ${turn.toFixed(0)}`);
+  assert.ok(first < 120, `it sets off after ${first}`);
+  assert.ok(down > 250 && down < 650, `it is down after ${down}`);
+  assert.ok(music.t < 900, `there is music after ${music.t}`);
+  assert.ok(seen.every((s) => s.time < 0.02 || s.t > down - 60), "and none before the needle is there");
+  assert.ok(turn >= music.t - 1 && turn < music.t + 120, `it turns after ${turn}, with the music`);
+  assert.ok(!seen.some((s) => s.at === "playing" && s.quiet), "never said to play while it does not");
+  // One way only until it is down, and from then on in the groove of that very moment.
+  const over = seen.filter((s) => s.arm === "up");
+  assert.ok(over.every((s, i) => !i || Math.sign(s.angle - over[i - 1].angle) * Math.sign(armAngle(0) - 93) >= 0));
+  for (const s of seen.filter((s) => s.arm === "down")) assert.ok(Math.abs(s.angle - armAngle(s.time / 30)) < 0.12, `at ${s.time} it is at ${s.angle}`);
+
+  // Pause: everything where it is, at once, with the needle still on the record. And on from there, with no journey to wait for.
+  const pause = await press(page, "Pause", 500);
+  assert.deepEqual(pause.now.quiet, true);
+  const quiet = pause.seen.filter((s) => s.t > 60);
+  assert.ok(quiet.every((s) => s.at === "paused" && s.arm === "down" && s.turned === quiet[0].turned && s.angle === quiet[0].angle));
+  const on = await press(page, "Play", 500);
+  assert.ok(on.seen.find((s) => s.at === "playing").t < 250 && on.seen.every((s) => s.arm === "down"));
+  assert.ok(on.seen.at(-1).time > quiet[0].time);
+  assert.deepEqual(wrong, []);
+});
+
+test("however fast it is pressed, it ends as it was last told, and there is only ever one song", async () => {
+  agree("khat", "guzarish", "barsaat");
+  const { page, wrong } = await atTable(DESKTOP, MOVING);
+  await shelf(page);
+  await card(page, "Khat").click();
+  await at(page, "playing");
+  const presses = (n, gap) => page.evaluate(async ([n, gap]) => {
+    for (let i = 0; i < n; i++) {
+      document.querySelector(".tt-play").click();
+      if (gap) await new Promise((r) => setTimeout(r, gap));
+    }
+  }, [n, gap]);
+  for (const [n, gap] of [[7, 0], [8, 30], [9, 130], [5, 440]]) {
+    const was = (await playing(page)).length;
+    await presses(n, gap);
+    await page.waitForTimeout(700);
+    const goes = n % 2 ? !was : !!was;
+    assert.equal((await playing(page)).length, goes ? 1 : 0, `${n} presses, ${gap} ms apart`);
+    assert.equal((await deck(page)).at, goes ? "playing" : "paused");
+  }
+  if (!(await playing(page)).length) await presses(1, 0);
+  await at(page, "playing");
+  // On through the records, quicker than any of them can come.
+  for (let i = 0; i < 7; i++) await page.locator('.tt-key[aria-label="The next song"]').click();
+  await at(page, "playing");
+  await page.waitForTimeout(500);
+  assert.equal((await playing(page)).length, 1);
+  assert.equal((await deck(page)).arm, "down");
+  // From the shelf to the device and back: whatever was before it is quiet.
+  await by(page, "button", "Cancel").click();
+  await pick(page, "walk.mp3");
+  await by(page, "button", "Play Preview").click();
+  await at(page, "playing");
+  assert.equal((await playing(page)).length, 1);
+  await by(page, "button", "Cancel").click();
+  assert.deepEqual(await playing(page), []);
+  await card(page, "Guzarish").click();
+  await at(page, "playing");
+  assert.deepEqual(await playing(page), ["/api/music/guzarish"]);
+  assert.deepEqual(wrong, []);
+});
+
+test("on a slow line the needle waits on a record that stands still, and nothing says that it plays", async () => {
+  agree("khat", "bairan");
+  const { page } = await atTable(DESKTOP, MOVING);
+  let slow = 1800;
+  await page.route("**/api/music/*", async (r) => {
+    if (slow < 0) return r.abort();
+    await new Promise((d) => setTimeout(d, slow));
+    await r.continue().catch(() => {});
+  });
+  await page.evaluate(watching);
+  await shelf(page);
+  await card(page, "Khat").click();
+  await page.waitForTimeout(1200);
+  const waits = await deck(page);
+  assert.deepEqual([waits.at, waits.arm, waits.time], ["loading", "down", "0:00"]);
+  await page.waitForTimeout(200);
+  assert.equal((await deck(page)).turned, waits.turned);
+  await at(page, "playing");
+  await page.waitForTimeout(300);
+  assert.notEqual((await deck(page)).turned, waits.turned);
+  assert.ok(!(await page.evaluate(() => window.__seen.some((s) => s.at === "playing" && s.quiet))));
+  // Thought better of before it came: it comes, and stays quiet.
+  await by(page, "button", "Cancel").click();
+  await card(page, "Bairan").click();
+  await page.waitForTimeout(300);
+  await by(page, "button", "Pause").click();
+  await page.waitForTimeout(2300);
+  assert.equal((await deck(page)).at, "paused");
+  assert.deepEqual(await playing(page), []);
+  // It does not come at all, which is said, and pressing play is trying again.
+  await by(page, "button", "Cancel").click();
+  slow = -1;
+  await card(page, "Khat").click();
+  await page.getByText("The song did not arrive. Press play to try again.").waitFor();
+  await page.waitForTimeout(700);
+  assert.equal((await deck(page)).arm, "rest");
+  slow = 0;
+  await by(page, "button", "Play").click();
+  await at(page, "playing");
+  assert.equal((await playing(page)).length, 1);
+});
+
 test("the part is slid, lengthened and shortened by hand, and never past what it may be", async () => {
   agree("khat");
   const { page, wrong } = await atTable(DESKTOP);
   await shelf(page);
   await card(page, "Khat").click();
   await at(page, "playing");
-  assert.deepEqual(await says(page), ["0:00.0", "25.0 s", "0:25.0"], "twenty-five seconds to begin with");
-  await page.getByText("30 seconds maximum").waitFor();
+  assert.deepEqual(await says(page), ["0:00.0", "30.0 s", "0:30.0"], "thirty seconds to begin with");
+  await page.getByText("60 seconds maximum").waitFor();
 
   // Somewhere in the middle, in one press on the whole of it. What was playing is not chosen any more.
-  await all(page).fill("40");
-  assert.deepEqual(await says(page), ["0:40.0", "25.0 s", "1:05.0"]);
+  await all(page).fill("20");
+  assert.deepEqual(await says(page), ["0:20.0", "30.0 s", "0:50.0"]);
   assert.deepEqual(await playing(page), []);
   assert.equal((await deck(page)).at, "idle");
 
-  const k = await perSecond(page);
+  let k = await perSecond(page);
   await drag(page, grip(page, "Slide the part along the song"), k * 6);
-  assert.deepEqual((await says(page))[1], "25.0 s", "slid, it is as long as it was");
+  assert.deepEqual((await says(page))[1], "30.0 s", "slid, it is as long as it was");
   const [slid] = await says(page);
-  assert.ok(Math.abs(Number(slid.slice(2)) - 46) < 0.4, slid);
-  // The very end of it, however far it is pulled, is thirty from the start.
-  await drag(page, grip(page, "Where it ends"), k * 20, { over: -8 });
-  assert.equal((await says(page))[1], "30.0 s");
+  assert.ok(Math.abs(Number(slid.slice(2)) - 26) < 0.4, slid);
+  // The very end of it, however far it is pulled, is sixty from the start.
+  await drag(page, grip(page, "Where it ends"), k * 45, { over: -8 });
+  assert.equal((await says(page))[1], "60.0 s");
   assert.equal(await page.locator(".clip-limit").getAttribute("data-full"), "true");
-  keep("part-thirty", await page.screenshot());
-  await drag(page, grip(page, "Where it begins"), k * 40, { over: 8 });
-  assert.equal((await says(page))[1], "10.0 s", "and ten is the least");
+  keep("part-sixty", await page.screenshot());
+  k = await perSecond(page);
+  await drag(page, grip(page, "Where it begins"), k * 70, { over: 8 });
+  assert.equal((await says(page))[1], "0.1 s", "and anything above nothing is a part");
+  // Even then neither handle lies on the other, and each can be taken hold of.
+  await page.waitForTimeout(400);
+  const [a, b] = [await grip(page, "Where it begins").boundingBox(), await grip(page, "Where it ends").boundingBox()];
+  assert.ok(a.x + a.width <= b.x + 1 && a.width >= 40 && b.width >= 40, JSON.stringify([a, b]));
+  keep("part-tiny", await page.screenshot());
+  k = await perSecond(page);
   await drag(page, grip(page, "Where it begins"), -k * 5, { over: 8 });
-  assert.ok(Math.abs(parseFloat((await says(page))[1]) - 15) < 0.4, (await says(page))[1]);
+  assert.ok(Math.abs(parseFloat((await says(page))[1]) - 5.1) < 0.4, (await says(page))[1]);
   // Off either end of the song it does not go.
   await all(page).fill(await all(page).getAttribute("max"));
   assert.equal((await says(page))[2], "1:30.0");
@@ -235,21 +397,23 @@ test("the part is slid, lengthened and shortened by hand, and never past what it
 
   // From the keyboard: half a second, five seconds, and as far as it goes.
   await by(page, "button", "Reset").click();
-  assert.deepEqual(await says(page), ["0:00.0", "25.0 s", "0:25.0"]);
+  assert.deepEqual(await says(page), ["0:00.0", "30.0 s", "0:30.0"]);
   const end = grip(page, "Where it ends"), body = grip(page, "Slide the part along the song");
   await end.focus();
   for (const key of ["ArrowRight", "ArrowRight", "PageDown"]) await page.keyboard.press(key);
-  assert.deepEqual(await says(page), ["0:00.0", "21.0 s", "0:21.0"]);
-  assert.deepEqual([await end.getAttribute("aria-valuemin"), await end.getAttribute("aria-valuemax"), await end.getAttribute("aria-valuetext")], ["10", "30", "0:21.0"]);
+  assert.deepEqual(await says(page), ["0:00.0", "26.0 s", "0:26.0"]);
+  assert.deepEqual([await end.getAttribute("aria-valuemin"), await end.getAttribute("aria-valuemax"), await end.getAttribute("aria-valuetext")], ["0.1", "60", "0:26.0"]);
+  await page.keyboard.press("Shift+ArrowLeft");
+  assert.equal((await says(page))[2], "0:25.9", "and a tenth at a time");
   await page.keyboard.press("End");
-  assert.equal((await says(page))[1], "30.0 s");
+  assert.equal((await says(page))[1], "60.0 s");
   await body.focus();
   await page.keyboard.press("PageUp");
-  assert.deepEqual(await says(page), ["0:05.0", "30.0 s", "0:35.0"]);
+  assert.deepEqual(await says(page), ["0:05.0", "60.0 s", "1:05.0"]);
   await page.keyboard.press("End");
-  assert.deepEqual(await says(page), ["1:00.0", "30.0 s", "1:30.0"]);
+  assert.deepEqual(await says(page), ["0:30.0", "60.0 s", "1:30.0"]);
   await page.keyboard.press("Home");
-  assert.deepEqual(await says(page), ["0:00.0", "30.0 s", "0:30.0"]);
+  assert.deepEqual(await says(page), ["0:00.0", "60.0 s", "1:00.0"]);
   assert.deepEqual(wrong, []);
 });
 
@@ -259,13 +423,12 @@ test("what is heard is the part that was chosen: it begins there, goes on after 
   await shelf(page);
   await card(page, "Khat").click();
   await at(page, "playing");
-  // Ten, twenty-five and thirty seconds, from three places. How high the tone is says where in the song it is.
-  for (const [start, length] of [[40, 25], [60, 30], [75.5, 10]]) {
+  // Twenty-five seconds, a whole minute, ten, and next to nothing, from four places. How high the tone is says where in the song it is.
+  for (const [start, length] of [[40, 25], [30, 60], [75.5, 10], [50, 0.6]]) {
     await by(page, "button", "Reset").click();
     const end = grip(page, "Where it ends");
     await end.focus();
-    await page.keyboard.press(length === 30 ? "End" : length === 10 ? "Home" : "PageUp");
-    if (length === 25) await page.keyboard.press("PageDown");
+    for (const key of { 25: ["PageDown"], 60: ["End"], 10: Array(4).fill("PageDown"), 0.6: ["Home", "ArrowRight"] }[length]) await page.keyboard.press(key);
     await all(page).fill(String(start));
     assert.equal((await says(page))[1], `${length.toFixed(1)} s`);
     await by(page, "button", "Play Preview").click();
@@ -273,6 +436,10 @@ test("what is heard is the part that was chosen: it begins there, goes on after 
     const [first, long] = await pitch(page, 0.3);
     assert.ok(Math.abs(first - start - 0.3) < 0.35, `${start}: it begins at ${first}`);
     assert.ok(Math.abs(long - length) < 0.12, `${length}: it lasts ${long}`);
+    if (length < 1) {
+      await at(page, "ended");
+      continue;
+    }
     const [last] = await pitch(page, length - 0.5);
     assert.ok(Math.abs(last - (start + length - 0.5)) < 0.35, `${start} for ${length}: near the end it is at ${last}`);
     // Pause, go on, go to another place, and let it run out.
@@ -307,7 +474,7 @@ test("only Use This Song chooses one; every other way out leaves things as they 
   await by(page, "button", "Use This Song").dblclick().catch(() => {});
   await page.locator("dialog.songs").waitFor({ state: "detached" });
   assert.deepEqual(await chosen(page), ["Khat"]);
-  await page.locator(".song-choice").getByText("Navjot Ahuja \u00b7 0:41.5 to 1:06.5").waitFor();
+  await page.locator(".song-choice").getByText("Navjot Ahuja \u00b7 0:41.5 to 1:11.5").waitFor();
   assert.deepEqual(await playing(page), []);
   assert.equal(await page.locator(".wrap-preview .on-label .song-title").textContent(), "Khat", "and it is on the preview");
   assert.equal(await page.getByLabel("Who it is for").inputValue(), "Mira", "the form is as it was");
@@ -315,15 +482,15 @@ test("only Use This Song chooses one; every other way out leaves things as they 
   // The part can be changed without choosing the song again, and opens as it was left.
   await by(page, "button", "Change the part").click();
   await page.locator(".tt").waitFor();
-  assert.deepEqual(await says(page), ["0:41.5", "25.0 s", "1:06.5"]);
+  assert.deepEqual(await says(page), ["0:41.5", "30.0 s", "1:11.5"]);
   await all(page).fill("10");
   await by(page, "button", "Cancel").click();
   await page.locator("dialog.songs").waitFor({ state: "detached" });
-  await page.locator(".song-choice").getByText("0:41.5 to 1:06.5").waitFor();
+  await page.locator(".song-choice").getByText("0:41.5 to 1:11.5").waitFor();
   await by(page, "button", "Change the part").click();
   await all(page).fill("50");
   await by(page, "button", "Use This Song").click();
-  await page.locator(".song-choice").getByText("0:50.0 to 1:15.0").waitFor();
+  await page.locator(".song-choice").getByText("0:50.0 to 1:20.0").waitFor();
 
   await by(page.locator(".song-choice"), "button", "Change song").click();
   await page.locator('.song[data-chosen="true"]', { hasText: "Khat" }).getByText("Chosen").waitFor();
@@ -357,11 +524,11 @@ test("a part of a file of one's own is cut on the device, and only that is sent,
   assert.equal(await page.locator(".tt-line").textContent(), "The Testers");
   await page.locator(".songs-file").getByText("Our evening walk.mp3").waitFor();
   assert.match(await page.locator(".tt .vinyl-label img").getAttribute("src"), /covers\/yours\.webp$/);
-  await all(page).fill("12");
+  await all(page).fill("9");
   await by(page, "button", "Play Preview").click();
   await at(page, "playing");
   const [first, long] = await pitch(page, 0.3, 60);
-  assert.ok(Math.abs(first - 12.3) < 0.2 && Math.abs(long - 25) < 0.05, `${first} for ${long}`);
+  assert.ok(Math.abs(first - 9.3) < 0.2 && Math.abs(long - 30) < 0.05, `${first} for ${long}`);
   keep("device-player", await page.screenshot());
   assert.ok(await by(page, "button", "Use This Song").isDisabled(), "not before they say it is theirs to share");
   await page.getByLabel(/I made this recording/).check();
@@ -375,11 +542,11 @@ test("a part of a file of one's own is cut on the device, and only that is sent,
   // Another part of the same file, with nothing to be picked or said again.
   await by(page, "button", "Change the part").click();
   await page.locator(".tt").waitFor();
-  assert.deepEqual(await says(page), ["0:12.0", "25.0 s", "0:37.0"]);
+  assert.deepEqual(await says(page), ["0:09.0", "30.0 s", "0:39.0"]);
   assert.ok(await page.getByLabel(/I made this recording/).isChecked());
   await all(page).fill("5");
   await by(page, "button", "Use This Song").click();
-  await page.locator(".song-choice").getByText("0:05.0 to 0:30.0").waitFor();
+  await page.locator(".song-choice").getByText("0:05.0 to 0:35.0").waitFor();
 
   await by(page, "button", "Send the picture and make a link").click();
   await page.getByText("Your gift is ready").waitFor();
@@ -388,7 +555,7 @@ test("a part of a file of one's own is cut on the device, and only that is sent,
   const { bytes, type } = site.bucket.kept.get(key);
   assert.ok(!bytes.includes("buyer@example"));
   assert.deepEqual([...site.bucket.songs.keys()], [], "and nothing of it goes among the songs");
-  // What is kept is those twenty-five seconds.
+  // What is kept is those thirty seconds.
   const kept = await page.evaluate(async (b64) => {
     const b = await new OfflineAudioContext(1, 1, 44100).decodeAudioData(Uint8Array.from(atob(b64), (c) => c.charCodeAt(0)).buffer);
     const x = b.getChannelData(0), from = 44100;
@@ -396,7 +563,7 @@ test("a part of a file of one's own is cut on the device, and only that is sent,
     for (let i = from; i < from + 11025; i++) if (x[i - 1] < 0 && x[i] >= 0) n++;
     return [b.duration, (n * 4 - 300) / 60];
   }, bytes.toString("base64"));
-  assert.ok(Math.abs(kept[0] - 25) < 0.2 && Math.abs(kept[1] - 6.1) < 0.35, `${type}: ${kept}`);
+  assert.ok(Math.abs(kept[0] - 30) < 0.2 && Math.abs(kept[1] - 6.1) < 0.35, `${type}: ${kept}`);
   // Letting go of it lets go of the memory as well.
   await by(page, "button", "Remove it").click();
   assert.equal(await page.evaluate(() => window.__heard.held()), 0);
@@ -413,7 +580,7 @@ function wav(seconds, rate = 48_000) {
   return b;
 }
 
-test("a large WAV is opened, and a part from near the end of it is small enough to send", async (t) => {
+test("a large WAV is opened, and a whole minute from near the end of it is small enough to send", async (t) => {
   const { page, wrong } = await atTable(DESKTOP);
   await shelf(page);
   const { writeFileSync, mkdtempSync, rmSync } = await import("node:fs");
@@ -425,11 +592,14 @@ test("a large WAV is opened, and a part from near the end of it is small enough 
   await page.locator('dialog input[type="file"]').setInputFiles(`${dir}/A long evening.wav`);
   await page.locator(".tt").waitFor({ timeout: 25000 });
   assert.equal(await page.locator(".tt-title").textContent(), "A long evening");
-  await all(page).fill("200");
+  await grip(page, "Where it ends").focus();
+  await page.keyboard.press("End");
+  await all(page).fill("180");
+  assert.deepEqual(await says(page), ["3:00.0", "60.0 s", "4:00.0"]);
   await by(page, "button", "Play Preview").click();
   await at(page, "playing");
   const [first] = await pitch(page, 0.5, 10);
-  assert.ok(Math.abs(first - 200.5) < 1, String(first));
+  assert.ok(Math.abs(first - 180.5) < 1, String(first));
   await page.getByLabel(/I made this recording/).check();
   await by(page, "button", "Use This Song").click();
   await page.locator("dialog.songs").waitFor({ state: "detached" });
@@ -440,7 +610,29 @@ test("a large WAV is opened, and a part from near the end of it is small enough 
   const { bytes, type } = site.bucket.kept.get(key);
   t.diagnostic(`${(big.length / 1048576).toFixed(0)} MB became ${(bytes.length / 1024).toFixed(0)} KB of ${type}`);
   assert.ok(bytes.length < 2.5 * 1024 * 1024);
+  const long = (bytes, type) => page.evaluate(async ([b64, type]) => (await new OfflineAudioContext(1, 1, 44100).decodeAudioData(await (await fetch(`data:${type};base64,${b64}`)).arrayBuffer())).duration, [bytes.toString("base64"), type]);
+  assert.ok(Math.abs((await long(bytes, type)) - 60) < 0.2);
   assert.deepEqual(wrong, []);
+
+  // And where the browser cannot write AAC, the same minute still goes, as plain sound.
+  const plain = await visitor(DESKTOP);
+  await plain.ctx.addInitScript(() => { delete window.AudioEncoder; });
+  await wrap(plain.page, site.base, photo);
+  await by(plain.page, "switch", "A Song for the Two of You").click();
+  await shelf(plain.page);
+  await pick(plain.page, "x", wav(70), "An evening.wav");
+  await plain.page.locator(".tt").waitFor({ timeout: 25000 });
+  await grip(plain.page, "Where it ends").focus();
+  await plain.page.keyboard.press("End");
+  await plain.page.getByLabel(/I made this recording/).check();
+  await by(plain.page, "button", "Use This Song").click();
+  await plain.page.locator("dialog.songs").waitFor({ state: "detached" });
+  const had = new Set(site.bucket.keys("music/gift/"));
+  await by(plain.page, "button", "Send the picture and make a link").click();
+  await plain.page.getByText("Your gift is ready").waitFor();
+  const other = site.bucket.kept.get(site.bucket.keys("music/gift/").find((k) => !had.has(k)));
+  assert.equal(other.type, "audio/wav");
+  assert.ok(other.bytes.length < 2.5 * 1024 * 1024 && Math.abs((await long(other.bytes, other.type)) - 60) < 0.05);
 });
 
 test("every kind that plays is taken, and what is wrong with the rest is said", async () => {
@@ -455,6 +647,11 @@ test("every kind that plays is taken, and what is wrong with the rest is said", 
     await at(page, "playing");
     await by(page, "button", "Cancel").click();
   }
+  // One of a few seconds is taken as it is, and all of it is chosen.
+  await pick(page, "x", wav(5), "Short.wav");
+  await page.locator(".tt").waitFor();
+  assert.deepEqual(await says(page), ["0:00.0", "5.0 s", "0:05.0"]);
+  await by(page, "button", "Cancel").click();
   const many = sound("long.mp3");
   // The right beginning and then rubbish: only trying to open it tells.
   const hollow = Buffer.from(sound("walk.m4a"));
@@ -463,11 +660,9 @@ test("every kind that plays is taken, and what is wrong with the rest is said", 
     [Buffer.alloc(0), /empty/],
     [Buffer.from("not a song at all"), /not a song/],
     [sound("film.mp4"), /not a song/],
-    [sound("tagged.mp3"), /6\.\d seconds long.*10 seconds/],
     [Buffer.concat(Array(8).fill(many)), /12:4\d long.*12 minutes/],
-    [wav(12).subarray(0, 44), /not a song|damaged|0\.0 seconds/, "song.wav"],
-    [wav(5), /5\.0 seconds long/, "song.wav"],
-    [sound("tagged.mp3").subarray(0, 900), /not a song|damaged|0\.\d seconds long/],
+    [wav(12).subarray(0, 44), /not a song|damaged|nothing to hear/, "song.wav"],
+    [sound("tagged.mp3").subarray(0, 900), /not a song|damaged|nothing to hear/],
     [hollow, /damaged/, "song.m4a"],
   ]) {
     await pick(page, "x", bytes, as);
@@ -497,7 +692,7 @@ test("with leave for all eleven, every one plays on the same record player with 
   const { page } = await atTable(DESKTOP);
   await shelf(page);
   await page.waitForFunction(() => document.querySelectorAll('.song[data-can="true"]').length === 11);
-  assert.equal(await page.getByText("Not available to play").count(), 0);
+  assert.equal(await page.getByText("Use your own copy").count(), 0);
   keep("shelf-licensed", await page.screenshot());
   await card(page, "Dilruba").click();
   for (const id of ELEVEN) {
@@ -520,18 +715,18 @@ test("until it is known which songs may be played, nothing is said about any of 
   await shelf(page);
   await page.locator(".song").first().waitFor();
   assert.equal(await page.locator(".song-card:disabled").count(), 11);
-  assert.equal(await page.getByText("Not available to play").count(), 0);
-  assert.equal(await page.getByText("Listed by name").isVisible(), false);
+  assert.equal(await page.getByText("Use your own copy").count(), 0);
+  assert.equal(await page.getByText("These recordings belong to their owners").isVisible(), false);
   answer();
   await card(page, "Khat").waitFor();
-  assert.equal(await page.getByText("Not available to play").count(), 10);
-  await page.getByText("Listed by name").waitFor();
+  assert.equal(await page.getByText("Use your own copy").count(), 10);
+  await page.getByText("These recordings belong to their owners").waitFor();
   // Not getting an answer is the same as having leave for none.
   await page.keyboard.press("Escape");
   await page.unroute("**/api/music");
   await page.route("**/api/music", (r) => r.abort());
   await shelf(page);
-  await page.waitForFunction(() => [...document.querySelectorAll(".song")].filter((s) => s.textContent.includes("Not available to play")).length === 11);
+  await page.waitForFunction(() => [...document.querySelectorAll(".song")].filter((s) => s.textContent.includes("Use your own copy")).length === 11);
 });
 
 test("a song for some countries says so before it is chosen", async () => {
@@ -565,16 +760,18 @@ test("a thumb can slide the part, and take hold of either end of it", async () =
   };
   await page.locator(".clip-says").scrollIntoViewIfNeeded();
   const top = await page.locator(".songs-sheet").evaluate((e) => e.scrollTop);
-  const k = await perSecond(page);
+  let k = await perSecond(page);
   await swipe(grip(page, "Slide the part along the song"), k * 10);
   let [start, long] = await says(page);
-  assert.ok(Math.abs(Number(start.slice(2)) - 10) < 0.6 && long === "25.0 s", `${start} ${long}`);
+  assert.ok(Math.abs(Number(start.slice(2)) - 10) < 0.6 && long === "30.0 s", `${start} ${long}`);
   await swipe(grip(page, "Where it ends"), -k * 8, -6);
   [start, long] = await says(page);
-  assert.ok(Math.abs(parseFloat(long) - 17) < 0.6, long);
+  assert.ok(Math.abs(parseFloat(long) - 22) < 0.6, long);
+  await page.waitForTimeout(400); // it is drawn larger now, once it has been let go of
+  k = await perSecond(page);
   await swipe(grip(page, "Where it begins"), -k * 4, 6);
   [start, long] = await says(page);
-  assert.ok(Math.abs(parseFloat(long) - 21) < 0.8, long);
+  assert.ok(Math.abs(parseFloat(long) - 26) < 0.8, long);
   assert.equal(await page.locator(".songs-sheet").evaluate((e) => e.scrollTop), top, "and the page did not go along with it");
 });
 
@@ -596,9 +793,9 @@ test("at every width the player and the part fit, stay in shape and keep apart",
     assert.equal(await overflow(page), 0, String(width));
     const d = await deck(page);
     assert.ok(Math.abs(d.round - 1) < 0.01, `${width}: round`);
-    // From the first groove at 122 to the last at 56, however long it took to get here. The arm glides, so it is a little behind.
+    // From the first groove at 122 to the last at 56, and it is where the music is.
     const groove = 122 - 66 * d.part;
-    assert.ok(Math.abs(d.fromMiddle - groove) < 5, `${width}: the needle is at ${d.fromMiddle}, and should be at ${groove}`);
+    assert.ok(Math.abs(d.fromMiddle - groove) < 2, `${width}: the needle is at ${d.fromMiddle}, and should be at ${groove}`);
     assert.deepEqual(await crowded(page), [], String(width));
     // Both ends of the part can be taken hold of, even at the very beginning.
     for (const end of await page.locator(".clip-grip").all()) {

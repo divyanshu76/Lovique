@@ -244,12 +244,12 @@ export function SongLibrary({ value, mine: was, adjust, onUse, onClose }: {
           </span>
           <span className="song-does">
             {chosen ? <span className="song-chosen">Chosen</span> : null}
-            {source ? <span className="song-hear"><PlayIcon /><span>Preview</span></span> : <span className="song-not">{said ? "Not available to play" : "\u00a0"}</span>}
+            {source ? <span className="song-hear"><PlayIcon /><span>Preview</span></span> : <span className="song-own">{said ? "Use your own copy" : "\u00a0"}</span>}
           </span>
         </button>
         {open && !source ? (
           <div className="song-why" role="status">
-            <p>We do not have the rights to play this recording yet, so it is here by name only. If you have a copy that you may share, choose it from your device.</p>
+            <p>We do not have permission to play this recording for you. If you have a copy that you may share, it can go in your gift from your device.</p>
             <button type="button" className="link" onClick={() => picker.current?.click()}>Choose from device</button>
           </div>
         ) : null}
@@ -282,7 +282,7 @@ export function SongLibrary({ value, mine: was, adjust, onUse, onClose }: {
             <span className="songs-own-disc" aria-hidden="true"><SongCover cover={PLAIN_COVER} /></span>
             <div>
               <h3>Choose from device</h3>
-              <p>WAV, MP3, M4A, AAC or OGG, up to {FILE.seconds / 60} minutes. You pick {CLIP.least} to {CLIP.most} seconds of it, and only that part is sent with the gift.</p>
+              <p>WAV, MP3, M4A, AAC or OGG, up to {FILE.seconds / 60} minutes. You pick up to {CLIP.most} seconds of it, and only that part is sent with the gift.</p>
             </div>
             <Button variant="soft" className="btn-compact" disabled={busy !== null} onClick={() => picker.current?.click()}>{busy === "opening" ? "Opening\u2026" : "Choose a file"}</Button>
             {trouble ? <p className="notice notice-bad" role="alert">{trouble}</p> : null}
@@ -297,8 +297,8 @@ export function SongLibrary({ value, mine: was, adjust, onUse, onClose }: {
           ) : null}
           {named.length ? (
             <section aria-labelledby="songs-named">
-              <h3 id="songs-named" className="songs-shelf">{playable.length ? "Waiting for permission" : "The love songs"}</h3>
-              <p className="songs-note" data-known={said !== null}>Listed by name. These recordings belong to their owners, and we will not play one without permission.</p>
+              <h3 id="songs-named" className="songs-shelf">{playable.length ? "Bring your own copy" : "The love songs"}</h3>
+              <p className="songs-note" data-known={said !== null}>These recordings belong to their owners, so we cannot play them for you. A copy of your own that you may share can go in your gift.</p>
               <ul className="songs-list">{named.map(card)}</ul>
             </section>
           ) : null}

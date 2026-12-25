@@ -37,7 +37,7 @@ import {
 import { sanitiseCrop } from "@/lib/gift/store";
 import { randomBytes } from "node:crypto";
 import { DEFAULT_FRAMING } from "@/lib/framing";
-import { giftLifetimeMinutes } from "@/lib/gift/lifetime";
+import { LIFETIME_MINUTES } from "@/lib/gift/lifetime";
 
 export const runtime = "nodejs";
 
@@ -143,7 +143,7 @@ export async function POST(req: Request) {
   // sender's browser says about the time is consulted.
   const made = Date.now();
   let capsule: GiftRecord["capsule"] = null;
-  let closes = made + giftLifetimeMinutes() * 60_000;
+  let closes = made + LIFETIME_MINUTES * 60_000;
   if (form.has("capsule")) {
     const read = readCapsule(json(form.get("capsule")), made);
     if (typeof read === "string") return NextResponse.json({ error: read }, { status: 400 });
@@ -236,7 +236,7 @@ async function readSong(raw: unknown, file: FormDataEntryValue | null, place: st
     const terms = termsOf(entry, await openTerms(place));
     if (!terms) return no("That song cannot be played here yet. Choose another.", 409);
     const clip = readClip(said.start, said.length, terms.seconds);
-    if (!clip) return no(`Choose a part of the song, ${CLIP.least} to ${CLIP.most} seconds long.`, 400);
+    if (!clip) return no(`Choose a part of the song, up to ${CLIP.most} seconds long.`, 400);
     return { music: { kind: "track" as const, id: entry.id, ...clip }, song: null };
   }
   if (!(file instanceof Blob) || file.size === 0) return no("The song is empty.", 400);
@@ -248,7 +248,6 @@ async function readSong(raw: unknown, file: FormDataEntryValue | null, place: st
   const seconds = heard.seconds ?? Number(said.seconds);
   if (!(seconds > 0)) return no("The song is empty.", 400);
   // A file is a whole number of frames, and a part is not.
-  if (seconds < CLIP.least - 0.5) return no(`The part of a song has to be ${CLIP.least} seconds at least.`, 400);
   if (seconds > CLIP.most + 0.5) return no(`The part of a song can be ${CLIP.most} seconds at most.`, 413);
   const bytes = withoutTags(whole, heard.type);
   if (!bytes) return no("That song has something in it besides music that could not be taken out. Choose another.", 415);
@@ -300,7 +299,7 @@ export function OPTIONS() {
     status: 204,
     headers: {
       "x-gift-hosting": storageReady() ? "ready" : "off",
-      "x-gift-minutes": String(giftLifetimeMinutes()),
+      "x-gift-minutes": String(LIFETIME_MINUTES),
       "x-gift-capsule-days": String(capsuleMaxDays()),
       "x-gift-capsule-open-days": String(capsuleOpenDays()),
     },

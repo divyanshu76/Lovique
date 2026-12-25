@@ -16,7 +16,12 @@ import { SongCover } from "./SongCover";
 /** Thirty-three and a third to the minute. */
 const ONE_TURN = 1800;
 
-/** Turning. It takes a moment to come up to speed, and stops where it is when the music does. */
+/**
+ * Turning, while there is sound and only then: from the first note, and stopping
+ * where it is with the last. It does not gather speed. Changing how fast it goes
+ * starts the browser's animation afresh each time, and the record stood still
+ * for the first quarter of a second of every song.
+ */
 function useSpin(on: boolean) {
   const still = useStill();
   const disc = useRef<HTMLDivElement>(null);
@@ -25,7 +30,6 @@ function useSpin(on: boolean) {
     if (still || !disc.current) return;
     const a = disc.current.animate([{ transform: "rotate(0deg)" }, { transform: "rotate(360deg)" }], { duration: ONE_TURN, iterations: Infinity });
     a.pause();
-    a.playbackRate = 0;
     turning.current = a;
     return () => {
       turning.current = null;
@@ -35,18 +39,8 @@ function useSpin(on: boolean) {
   useEffect(() => {
     const a = turning.current;
     if (!a) return;
-    if (!on) return a.pause();
-    const began = performance.now();
-    a.playbackRate = 0;
-    a.play();
-    let raf = 0;
-    const step = () => {
-      const x = Math.min(1, (performance.now() - began) / 700);
-      a.playbackRate = x * (2 - x);
-      if (x < 1) raf = requestAnimationFrame(step);
-    };
-    raf = requestAnimationFrame(step);
-    return () => cancelAnimationFrame(raf);
+    if (on) a.play();
+    else a.pause();
   }, [on, still]);
   return disc;
 }

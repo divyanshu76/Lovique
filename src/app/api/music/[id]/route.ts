@@ -1,7 +1,7 @@
 /**
  * Hearing part of a song before choosing it, where there is leave to play it.
  *
- * Ten to thirty seconds, and it has to be said which. There is no asking for
+ * A minute at the most, and it has to be said which. There is no asking for
  * the whole of one, here or anywhere.
  */
 import { refuse } from "@/lib/gift/access";

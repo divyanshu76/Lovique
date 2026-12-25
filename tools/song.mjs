@@ -192,7 +192,7 @@ if (!what) {
   await writeFile(path.join(readyAt(id), "song.json"), written(last));
   const day = (at) => (Number.isFinite(at) ? new Date(at).toISOString().slice(0, 10) : "no end");
   console.log(`${said.title}, ${said.artist}, would be played, if what is written there is so:
-  length  ${licence.seconds} seconds, of which a gift has 10 to 30
+  length  ${licence.seconds} seconds, of which a gift has up to 60
   where   ${licence.where?.join(", ") ?? "everywhere"}
   from    ${day(licence.from)}
   until   ${day(licence.until)}${licence.until <= Date.now() ? "   which is past, so it would not" : ""}

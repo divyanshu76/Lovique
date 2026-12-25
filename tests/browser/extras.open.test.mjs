@@ -337,7 +337,7 @@ test("at its moment the seal breaks, by itself, and everything inside is there",
     assert.deepEqual(wrong, []);
   }));
 
-  // Still open long after twenty minutes, refreshed, and in another browser.
+  // Still open long after an hour, refreshed, and in another browser.
   until(gift, 3 * 86400);
   for (let i = 0; i < 2; i++) {
     const { page } = await visitor();

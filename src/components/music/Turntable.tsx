@@ -1,29 +1,24 @@
 "use client";
 
 /** The record player: a deck to look at, and a front with things to press. */
-import { useSyncExternalStore, type ReactNode } from "react";
+import { useEffect, useRef, useSyncExternalStore, type ReactNode } from "react";
 import { PauseIcon, PlayIcon } from "@/components/extras/VoicePlayer";
 import { clock } from "@/lib/voice/recorder";
+import { exactly } from "@/lib/music/clip";
+import { useStill } from "@/components/ui/motion";
 import { volumeWorks, type MusicSound, type MusicState } from "@/lib/music/player";
 import type { Soundtrack } from "@/lib/music/song";
-import { AT_REST, DECK, armAngle } from "@/lib/music/tonearm";
+import { AT_REST, DECK } from "@/lib/music/tonearm";
 import { Vinyl } from "./Vinyl";
 
 export const useMusic = (sound: MusicSound) => useSyncExternalStore(sound.listen, sound.now, sound.now);
 
 const NEVER = () => () => {};
 const { pivot, reach } = DECK;
-
-/** Down on the record, lifted off it where it is, or back on its rest. */
-const armOf = ({ at, seconds, on }: MusicState, length: number) => {
-  if (!on) return { arm: "rest", angle: AT_REST };
-  if (at === "playing") return { arm: "down", angle: armAngle(seconds / length) };
-  if (at === "loading" || at === "paused") return { arm: "up", angle: armAngle(seconds / length) };
-  return { arm: "rest", angle: AT_REST };
-};
+const placed = (angle: number) => `translate(${pivot.x}px, ${pivot.y}px) rotate(${angle.toFixed(3)}deg)`;
 
 const SAYS: Record<MusicState["at"], string> = {
-  idle: "Ready", loading: "Fetching the song", playing: "Playing", paused: "Paused", ended: "Finished", trouble: "", blocked: "Waiting for you to press play",
+  idle: "Ready", loading: "Starting the song", playing: "Playing", paused: "Paused", ended: "Finished", trouble: "", blocked: "Waiting for you to press play",
 };
 
 export function Turntable({ sound, track, onPrev, onNext }: {
@@ -38,14 +33,13 @@ export function Turntable({ sound, track, onPrev, onNext }: {
   const going = at === "playing" || at === "loading";
   const begun = going || at === "paused" || at === "ended";
   const canSet = useSyncExternalStore(NEVER, volumeWorks, () => true);
-  const { arm, angle } = armOf(state, track.seconds);
   return (
     <div className="tt" data-at={at} data-on={on} role="group" aria-label={`Record player: ${track.title}`}>
       <div className="tt-deck" aria-hidden="true">
         <div className="tt-well" />
         <svg className="tt-dots" viewBox="0 0 100 100"><circle cx="50" cy="50" r="48.7" /></svg>
         <div className="tt-record"><Vinyl cover={track.cover} turning={at === "playing"} /></div>
-        <Tonearm arm={arm} angle={angle} />
+        <Tonearm sound={sound} />
         <span className="tt-lamp" />
         <span className="tt-brand">LOVIQUE</span>
       </div>
@@ -71,17 +65,17 @@ export function Turntable({ sound, track, onPrev, onNext }: {
             aria-valuetext={`${clock(seconds)} of ${clock(track.seconds)}`}
             style={{ "--part": Math.min(1, seconds / track.seconds) } as React.CSSProperties}
           />
-          <span className="tt-time">{clock(track.seconds)}</span>
+          <span className="tt-time">{track.seconds < 10 ? exactly(track.seconds) : clock(track.seconds)}</span>
         </div>
 
         <div className="tt-keys">
           <Key label="Play it from the beginning" onClick={sound.again} disabled={!on || !begun}><AgainIcon /></Key>
           {onPrev ? <Key label="The song before" onClick={onPrev}><SkipIcon back /></Key> : null}
           <button type="button" className="tt-key tt-play" onClick={sound.toggle} disabled={!on} aria-label={going ? "Pause" : "Play"}>
-            {at === "loading" ? <span className="voice-wait" aria-hidden="true" /> : going ? <PauseIcon /> : <PlayIcon />}
+            {going ? <PauseIcon /> : <PlayIcon />}
           </button>
           {onNext ? <Key label="The next song" onClick={onNext}><SkipIcon /></Key> : null}
-          <Key label={muted ? "Sound on" : "Mute"} onClick={() => sound.mute(!muted)} pressed={muted}><SpeakerIcon off={muted} /></Key>
+          <Key label="Stop" onClick={sound.stop} disabled={!going && at !== "paused"}><StopIcon /></Key>
         </div>
 
         <div className="tt-set">
@@ -91,7 +85,9 @@ export function Turntable({ sound, track, onPrev, onNext }: {
             </button>
             <span aria-hidden="true">{on ? "Music on" : "Music off"}</span>
           </span>
-          {canSet ? (
+          <span className="tt-loud">
+            <Key label={muted ? "Sound on" : "Mute"} onClick={() => sound.mute(!muted)} pressed={muted}><SpeakerIcon off={muted} /></Key>
+            {canSet ? (
             <input
               type="range"
               className="slider tt-slider tt-volume"
@@ -104,7 +100,8 @@ export function Turntable({ sound, track, onPrev, onNext }: {
               aria-valuetext={`${Math.round((muted ? 0 : volume) * 100)} percent`}
               style={{ "--part": muted ? 0 : volume } as React.CSSProperties}
             />
-          ) : null}
+            ) : null}
+          </span>
         </div>
         <p className="tt-says" role="status">{trouble ?? <span className="sr-only">{on ? SAYS[at] : "The music is off"}</span>}</p>
       </div>
@@ -123,12 +120,49 @@ function Key({ label, onClick, disabled, pressed, children }: { label: string; o
 /**
  * Drawn lying along a line from the pivot, with the needle at the far end of it,
  * so that turning the drawing is all there is to moving the arm.
+ *
+ * Nothing here decides where it is. The sound is asked, once for each picture
+ * the screen shows and only while there is something to see, and the drawing is
+ * put there. A CSS transition was tried and is what was wrong: told of a new
+ * place four times a second, it began again four times a second, and the arm
+ * crept after the music for as long as it played.
  */
-function Tonearm({ arm, angle }: { arm: string; angle: number }) {
-  const at = { transform: `translate(${pivot.x}px, ${pivot.y}px) rotate(${angle.toFixed(3)}deg)` };
+function Tonearm({ sound }: { sound: MusicSound }) {
+  const still = useStill();
+  const svg = useRef<SVGSVGElement>(null);
+  useEffect(() => {
+    const el = svg.current;
+    if (!el) return;
+    const arms = el.querySelectorAll<SVGGElement>(".tt-swing");
+    const leave = sound.deck(still);
+    let raf = 0, was = NaN, low = NaN;
+    const draw = () => {
+      const { angle, down } = sound.arm(), arm = sound.armAt;
+      // A hair's breadth is not worth painting for.
+      if (!(Math.abs(angle - was) < 0.03) || arm !== el.dataset.arm) {
+        was = angle;
+        for (const a of arms) a.style.transform = placed(angle);
+        el.dataset.angle = angle.toFixed(2);
+      }
+      if (down !== low) el.style.setProperty("--down", (low = down).toFixed(3));
+      el.dataset.arm = arm;
+      raf = arm === "up" || sound.now().at === "playing" ? requestAnimationFrame(draw) : 0;
+    };
+    const wake = () => {
+      if (!raf) raf = requestAnimationFrame(draw);
+    };
+    draw();
+    const deaf = sound.listen(wake);
+    return () => {
+      deaf();
+      leave();
+      cancelAnimationFrame(raf);
+    };
+  }, [sound, still]);
+  const at = { transform: placed(AT_REST) };
   const tube = "M0 0C70 0 96-15 140-16C162-16.5 174-14.5 187-10";
   return (
-    <svg className="tt-arm" data-arm={arm} data-angle={angle.toFixed(2)} viewBox={`0 0 ${DECK.width} ${DECK.height}`}>
+    <svg ref={svg} className="tt-arm" data-arm="rest" viewBox={`0 0 ${DECK.width} ${DECK.height}`}>
       <defs>
         <linearGradient id="tt-metal" x1="0" y1="0" x2="0" y2="1">
           <stop offset="0" stopColor="#fffaf2" /><stop offset=".45" stopColor="#d9cbb9" /><stop offset="1" stopColor="#8f8272" />
@@ -182,6 +216,7 @@ function Tonearm({ arm, angle }: { arm: string; angle: number }) {
 
 const line = { width: 20, height: 20, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 2, strokeLinecap: "round" as const, strokeLinejoin: "round" as const, "aria-hidden": true };
 const AgainIcon = () => <svg {...line}><path d="M4 12a8 8 0 1 0 2.6-5.9" /><path d="M4 4v4.5h4.5" /></svg>;
+const StopIcon = () => <svg {...line}><rect x="6.5" y="6.5" width="11" height="11" rx="2.4" fill="currentColor" stroke="none" /></svg>;
 const SkipIcon = ({ back = false }: { back?: boolean }) => (
   <svg {...line} style={back ? { transform: "scaleX(-1)" } : undefined}><path d="M6 6.2v11.6c0 .8.9 1.3 1.6.8l8.2-5.8a1 1 0 0 0 0-1.6L7.6 5.4C6.9 4.9 6 5.4 6 6.2z" fill="currentColor" stroke="none" /><path d="M18.5 5.5v13" /></svg>
 );

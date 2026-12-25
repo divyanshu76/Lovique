@@ -1,16 +1,9 @@
 /**
- * How long a gift can be opened for.
+ * How long a gift can be opened for: an hour, for everybody.
  *
- * Counted from the moment it is made and by the server alone. Nothing a
- * recipient does moves the end of it: not opening the link, not refreshing
- * it, and not what their own clock says.
+ * Counted from the moment it is made and by the server alone. When it ends is
+ * written in the gift as it is made, so that nothing afterwards moves it: not
+ * opening the link, not refreshing it, not what the recipient's own clock says,
+ * and not a change to this number, which is only for gifts still to come.
  */
-export const LIFETIME = { least: 15, most: 20, usual: 20 } as const;
-
-/** Set by GIFT_LIFETIME_MINUTES, and held between the least and the most. */
-export function giftLifetimeMinutes(): number {
-  const said = process.env.GIFT_LIFETIME_MINUTES?.trim();
-  const n = said ? Number(said) : NaN;
-  if (!Number.isFinite(n)) return LIFETIME.usual;
-  return Math.min(LIFETIME.most, Math.max(LIFETIME.least, n));
-}
+export const LIFETIME_MINUTES = 60;

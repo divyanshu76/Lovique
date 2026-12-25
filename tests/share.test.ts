@@ -1,7 +1,7 @@
 /**
  * The life of a shared gift, through the real routes and a stand-in bucket.
  *
- * The clock is the test's own: twenty minutes pass by saying so.
+ * The clock is the test's own: an hour passes by saying so.
  */
 import { after, before, beforeEach, mock, test } from "node:test";
 import assert from "node:assert/strict";
@@ -47,7 +47,6 @@ after(async () => {
 beforeEach(() => {
   mock.timers.reset();
   mock.timers.enable({ apis: ["Date"], now: TWO });
-  delete process.env.GIFT_LIFETIME_MINUTES;
   bucket.kept.clear();
   bucket.fail(false);
 });
@@ -73,11 +72,11 @@ async function send(bytes: Uint8Array<ArrayBuffer>, extra: Record<string, string
 const bytesOf = async (res: Response) => Buffer.from(await res.arrayBuffer());
 const record = (token: string) => JSON.parse(bucket.kept.get(`g/${token}.json`)!.bytes.toString());
 
-test("the same photograph comes back every time, for twenty minutes and not one moment more", async () => {
+test("the same photograph comes back every time, for an hour and not one moment more", async () => {
   const mine = unique();
   const { token, lasts } = await send(mine);
-  assert.equal(lasts, 20 * MINUTE);
-  for (const minute of [0, 2, 5, 10, 15, 19, 19.999]) {
+  assert.equal(lasts, 60 * MINUTE);
+  for (const minute of [0, 5, 20, 45, 59, 59.999]) {
     at(minute);
     for (let again = 0; again < 3; again++) {
       const res = await photo(token);
@@ -86,7 +85,7 @@ test("the same photograph comes back every time, for twenty minutes and not one 
     }
     assert.equal((await page(token)).headers.get("x-middleware-next"), "1", `page, minute ${minute}`);
   }
-  for (const minute of [20, 20.001, 60, 60 * 24 * 400]) {
+  for (const minute of [60, 60.001, 61, 60 * 24 * 400]) {
     at(minute);
     const res = await photo(token);
     assert.equal(res.status, 410, `minute ${minute}`);
@@ -99,14 +98,14 @@ test("opening a gift changes nothing about it", async () => {
   const { token } = await send(unique());
   const all = () => [...bucket.kept].map(([key, { bytes }]) => [key, bytes.toString("hex")]);
   const was = all();
-  for (const minute of [1, 7, 19]) {
+  for (const minute of [1, 20, 59]) {
     at(minute);
     await Promise.all(Array.from({ length: 8 }, () => photo(token)));
     await page(token);
   }
   assert.deepEqual(all(), was, "nothing was written, marked or deleted");
   assert.equal(record(token).createdAt, "2026-02-14T14:00:00.000Z");
-  assert.equal(record(token).expiresAt, "2026-02-14T14:20:00.000Z");
+  assert.equal(record(token).expiresAt, "2026-02-14T15:00:00.000Z");
 });
 
 test("two gifts never answer with each other's photograph", async () => {
@@ -119,7 +118,7 @@ test("two gifts never answer with each other's photograph", async () => {
 
 test("an expired link is answered with 410 and a page that says so", async () => {
   const { token } = await send(unique(), { passcode: "velvet", gift: JSON.stringify({ recipient: "Mira" }) });
-  at(20);
+  at(60);
   const res = await page(token);
   assert.equal(res.status, 410);
   assert.match(res.headers.get("cache-control") ?? "", /no-store/);
@@ -130,13 +129,23 @@ test("an expired link is answered with 410 and a page that says so", async () =>
   assert.equal((await unlock(token, "velvet")).status, 410, "the right passcode does not reopen it");
 });
 
-test("the sender cannot ask for longer, and the setting stays between fifteen and twenty", async () => {
-  for (const [said, minutes] of [["15", 15], ["18", 18], ["5", 15], ["600", 20], ["soon", 20], ["", 20]] as const) {
-    process.env.GIFT_LIFETIME_MINUTES = said;
-    const { token, lasts } = await send(unique(), { expiresDays: "365", expiresAt: "2099-01-01" });
-    assert.equal(lasts, minutes * MINUTE, said);
-    const { createdAt, expiresAt } = record(token);
-    assert.equal(Date.parse(expiresAt) - Date.parse(createdAt), minutes * MINUTE, said);
+test("the sender cannot ask for longer", async () => {
+  const { token, lasts } = await send(unique(), { expiresDays: "365", expiresAt: "2099-01-01", lasts: "99999999" });
+  assert.equal(lasts, 60 * MINUTE);
+  const { createdAt, expiresAt } = record(token);
+  assert.equal(Date.parse(expiresAt) - Date.parse(createdAt), 60 * MINUTE);
+});
+
+test("a gift from when it was twenty minutes ends when it said it would, and does not come back", async () => {
+  const { token } = await send(unique());
+  const key = `g/${token}.json`;
+  bucket.kept.set(key, { type: "application/json", bytes: Buffer.from(JSON.stringify({ ...record(token), expiresAt: new Date(TWO + 20 * MINUTE).toISOString() })) });
+  at(19.999);
+  assert.equal((await photo(token)).status, 200);
+  for (const minute of [20, 30, 59]) {
+    at(minute);
+    assert.equal((await photo(token)).status, 410, `minute ${minute}`);
+    assert.equal((await page(token)).status, 410, `minute ${minute}`);
   }
 });
 

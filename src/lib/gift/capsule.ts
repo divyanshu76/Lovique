@@ -1,7 +1,7 @@
 /**
  * How far ahead a gift may be sealed, and how long it stays open after.
  *
- * Nothing to do with the twenty minutes that an ordinary link lasts. The two
+ * Nothing to do with the hour that an ordinary link lasts. The two
  * clocks are set separately and read separately: a capsule cannot run out
  * before it has opened, because its end is counted from its opening.
  */

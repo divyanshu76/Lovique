@@ -42,7 +42,7 @@ stay in `songs/` on your computer, which git ignores, and nothing here ever writ
 copy somewhere of your own.
 
 An upload goes straight to R2, so the 4.5 MB that Vercel allows a request has nothing to do with it. A song
-may be 16 MB. The site reads it and sends on only the part that is asked for, at most 30 seconds.
+may be 16 MB. The site reads it and sends on only the part that is asked for, at most 60 seconds.
 
 ## What has to hold before one plays
 

@@ -264,7 +264,7 @@ export function mp3Cut(b: Uint8Array, start: number, length: number): Uint8Array
       size += i - from;
     }
   }
-  if (at < start + length - 0.1) return null;
+  if (!size || at < start + length - 0.1) return null;
   const out = new Uint8Array(size);
   let to = 0;
   for (const p of parts) {

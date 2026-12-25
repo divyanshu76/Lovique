@@ -130,6 +130,24 @@ function Field({
  * token. So they are never printed. What is shown is what the link does and
  * the two things anyone does with one.
  */
+/** How long the link still works for, by the second. What ends it is the server; this only says so. */
+function TimeLeft({ until }: { until: number }) {
+  const [left, setLeft] = useState(() => until - Date.now());
+  useEffect(() => {
+    const tick = () => setLeft(until - Date.now());
+    tick();
+    const id = window.setInterval(tick, 1000);
+    return () => window.clearInterval(id);
+  }, [until]);
+  const s = Math.max(0, Math.ceil(left / 1000));
+  return (
+    <p className="time-left" role="timer" data-soon={s <= 300}>
+      <span>This link works for another</span>
+      <strong>{Math.floor(s / 60)}:{String(s % 60).padStart(2, "0")}</strong>
+    </p>
+  );
+}
+
 function ShareCard({
   title,
   note,
@@ -565,6 +583,7 @@ export function GiftCreator({
                   link={() => `${window.location.origin}/gift/${sent.token}`}
                   shareTitle={shareTitle}
                 />
+                {sent.sealed ? null : <TimeLeft until={sent.until} />}
                 {sent.sealed ? (
                   <p className="notice">
                     Copy the link now, and the key below it. This page cannot find them again

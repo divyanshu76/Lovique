@@ -74,13 +74,16 @@ before(async () => {
   await sender.page.getByText("Your gift is ready").waitFor();
   await sender.page.getByRole("button", { name: "Copy link" }).first().click();
   const link = await sender.page.evaluate(() => navigator.clipboard.readText());
+  const timer = sender.page.getByRole("timer"), first = await timer.textContent();
+  await sender.page.waitForTimeout(1100);
+  const left = [first, await timer.textContent()];
   keep("sent", await sender.page.locator(".wrap-host").first().screenshot());
   await sender.page.getByRole("button", { name: "Copy link" }).last().click();
   const words = await sender.page.evaluate(() => navigator.clipboard.readText());
   await sender.page.getByRole("button", { name: "Open it yourself" }).click();
   const still = await openLetter(sender.page, "sender");
   const [key] = site.bucket.keys("p/");
-  sent = { link, words, still, stored: hash(site.bucket.kept.get(key).bytes), key, sender };
+  sent = { link, left, words, still, stored: hash(site.bucket.kept.get(key).bytes), key, sender };
 });
 after(async () => {
   await chrome?.close();
@@ -99,6 +102,11 @@ afterEach(async () => {
 test("the first link offered is the one that brings the photograph", () => {
   assert.match(sent.link, /\/gift\/[A-Za-z0-9_-]{32}$/);
   assert.match(sent.words, /\/gift#/);
+});
+
+test("whoever made it is told how long it still works for, and sees it run down", () => {
+  const [a, b] = sent.left.map((t) => { const [, m, s] = /works for another(\d+):(\d\d)$/.exec(t); return m * 60 + Number(s); });
+  assert.ok(a <= 3600 && a > 3590 && b < a, sent.left.join(", "));
 });
 
 test("opened, refreshed, opened in another tab and in other browsers: the same photograph", async () => {
@@ -172,7 +180,7 @@ test("a link that carries only words says so, and shows nobody else's picture", 
 test("a second before the end it opens; at the end it is 410, on any clock but the server's", async () => {
   const record = JSON.parse(site.bucket.kept.get(site.bucket.keys("g/")[0]).bytes.toString());
   const end = Date.parse(record.expiresAt);
-  assert.equal(end - Date.parse(record.createdAt), 20 * 60_000, "counted from when it was made");
+  assert.equal(end - Date.parse(record.createdAt), 60 * 60_000, "counted from when it was made");
   const until = (seconds) => site.later((end - Date.now()) / 60_000 + seconds / 60);
 
   until(-25);
@@ -209,7 +217,7 @@ test("a second before the end it opens; at the end it is 410, on any clock but t
 test("it can run out between the page and the photograph, and that says so too", async () => {
   const her = await visitor();
   await her.page.route("**/photo", async (r) => {
-    site.later(21);
+    site.later(61);
     await r.continue();
   });
   await her.page.goto(sent.link);
@@ -261,7 +269,7 @@ test("a passcode still guards the photograph, and opens it more than once", asyn
   await openLetter(her.page, "passcode-again");
   assert.equal(await photo(), 200);
   assert.ok(her.fetched.every((f) => !f.sample));
-  site.later(21);
+  site.later(61);
   assert.equal(await photo(), 410, "having been let in does not outlast the gift");
 });
 

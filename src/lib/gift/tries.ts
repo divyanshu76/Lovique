@@ -2,7 +2,7 @@
  * Wrong passcodes, counted where a restart does not forget them.
  *
  * `guard.ts` counts in the memory of one server, which is enough for a gift
- * that is over in twenty minutes. A capsule can be guessed at for a year, and
+ * that is over in an hour. A capsule can be guessed at for a year, and
  * thirty an hour for a year is every four-digit code many times over. So for a
  * capsule each try is also written down in the bucket.
  *

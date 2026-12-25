@@ -1,14 +1,15 @@
 /**
- * The part of a song that goes in a gift: ten to thirty seconds, from anywhere
- * in it. Kept in tenths of a second, which is as finely as anybody can point.
+ * The part of a song that goes in a gift: a minute at the most, from anywhere
+ * in it. Kept in tenths of a second, which is as finely as anybody can point,
+ * and one of those is the shortest there is. Only nothing at all is too little.
  */
-export const CLIP = { least: 10, usual: 25, most: 30 } as const;
+export const CLIP = { least: 0.1, usual: 30, most: 60 } as const;
 
 export interface Clip { start: number; length: number }
 
 const tenth = (s: number) => Math.round(s * 10) / 10;
-/** Down, so that a part never reaches past the end of its song. */
-const whole = (s: number) => Math.floor(s * 10 + 1e-6) / 10;
+/** Down, so that a part never reaches past the end of its song. A song opened again may have lost a sample or two. */
+const whole = (s: number) => Math.floor(s * 10 + 0.02) / 10;
 const between = (v: number, least: number, most: number) => Math.max(least, Math.min(most, v));
 
 /** Where everybody begins, and what Reset goes back to. */

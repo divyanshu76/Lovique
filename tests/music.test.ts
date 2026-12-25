@@ -11,7 +11,7 @@ import { CATALOGUE, MOODS, matches, partOf, termsOf } from "@/lib/music/catalogu
 import { CLIP, exactly, heightsOf, isHeights, moved, readClip, readHeights, usualClip } from "@/lib/music/clip";
 import { m4aOf, wavOf } from "@/lib/music/make";
 import { BEFORE, MUSIC } from "@/lib/music/song";
-import { AT_REST, DECK, armAngle, needleAt } from "@/lib/music/tonearm";
+import { AT_REST, DECK, RESTING, TAKES, armAngle, needleAt, reachOf, swung } from "@/lib/music/tonearm";
 import { LARGEST, readLicence } from "@/lib/music/licence";
 import { nameFrom, readTags, withoutTags } from "@/lib/music/tags";
 import { FADE_OUT, fadesFor, levelFor } from "@/lib/video/score";
@@ -137,18 +137,21 @@ test("every song has a picture of its own, and so has one from somebody's device
 
 /* --- the part ------------------------------------------------------------------- */
 
-test("a part is ten to thirty seconds, twenty-five to begin with, and never leaves its song", () => {
-  assert.deepEqual(CLIP, { least: 10, usual: 25, most: 30 });
-  assert.deepEqual(usualClip(240), { start: 0, length: 25 });
+test("a part is a minute at the most, thirty seconds to begin with, as short as anybody likes, and never leaves its song", () => {
+  assert.deepEqual(CLIP, { least: 0.1, usual: 30, most: 60 });
+  assert.deepEqual(usualClip(240), { start: 0, length: 30 });
+  assert.deepEqual(usualClip(6.57), { start: 0, length: 6.5 }, "all of a short one");
   assert.deepEqual(usualClip(12.37), { start: 0, length: 12.3 }, "all of a short one, and not a moment more");
   const from = { start: 100, length: 25 };
   assert.deepEqual(moved(from, "all", 60.04, 240), { start: 60, length: 25 });
   assert.deepEqual(moved(from, "all", -5, 240), { start: 0, length: 25 });
   assert.deepEqual(moved(from, "all", 999, 240), { start: 215, length: 25 });
-  assert.deepEqual(moved(from, "start", 0, 240), { start: 95, length: 30 }, "thirty at the most");
-  assert.deepEqual(moved(from, "start", 124, 240), { start: 115, length: 10 }, "ten at the least");
-  assert.deepEqual(moved(from, "end", 200, 240), { start: 100, length: 30 });
-  assert.deepEqual(moved(from, "end", 101, 240), { start: 100, length: 10 });
+  assert.deepEqual(moved(from, "start", 0, 240), { start: 65, length: 60 }, "sixty at the most");
+  assert.deepEqual(moved(from, "start", 124, 240), { start: 124, length: 1 }, "one second is a part");
+  assert.deepEqual(moved(from, "start", 200, 240), { start: 124.9, length: 0.1 }, "and nothing is not");
+  assert.deepEqual(moved(from, "end", 200, 240), { start: 100, length: 60 });
+  assert.deepEqual(moved(from, "end", 101, 240), { start: 100, length: 1 });
+  assert.deepEqual(moved(from, "end", 0, 240), { start: 100, length: 0.1 });
   assert.deepEqual(moved({ start: 220, length: 10 }, "end", 260, 240), { start: 220, length: 20 }, "to the end of the song");
   // Whatever is done to it, by however odd an amount, it is still one that may be sent.
   let clip = usualClip(181.27);
@@ -159,8 +162,8 @@ test("a part is ten to thirty seconds, twenty-five to begin with, and never leav
 });
 
 test("a part that somebody else asks for is one that could be chosen, or is none", () => {
-  for (const [start, length] of [[0, 10], [0, 25], [0, 30], [65, 25], [60, 30], [80, 10]]) assert.deepEqual(readClip(start, length, 90), { start, length });
-  for (const [start, length] of [[0, 9.9], [0, 30.1], [0, 90], [-1, 25], [66, 25], [90, 10], [NaN, 25], [0, NaN], [0, Infinity], ["0", 25], [0, "25"], [null, null], [undefined, 25]] as [unknown, unknown][]) {
+  for (const [start, length] of [[0, 0.1], [0, 10], [0, 30], [0, 60], [30, 60], [65, 25], [89.9, 0.1]]) assert.deepEqual(readClip(start, length, 90), { start, length });
+  for (const [start, length] of [[0, 0], [0, 0.04], [0, -5], [0, 60.1], [0, 90], [31, 60], [-1, 25], [66, 25], [90, 10], [NaN, 25], [0, NaN], [0, Infinity], ["0", 25], [0, "25"], [null, null], [undefined, 25]] as [unknown, unknown][]) {
     assert.equal(readClip(start, length, 90), null, `${start} ${length}`);
   }
   assert.equal(partOf("khat", { start: 72.5, length: 25 }), "/api/music/khat?start=72.5&length=25");
@@ -180,7 +183,7 @@ test("how loud a song is all the way along is written in six hundred letters, an
 
 test("a part is cut out of an MP3 at the right place, to the frame, and out of the end of it", () => {
   const frame = 1152 / 44_100;
-  for (const [start, length] of [[0, 25], [32.5, 25], [60, 30], [80, 10], [47.3, 10]]) {
+  for (const [start, length] of [[0, 25], [32.5, 25], [0, 60], [30, 60], [80, 10], [47.3, 0.1], [89, 1]]) {
     const part = mp3Cut(RAMP, start, length)!;
     assert.ok(Math.abs(sniffMusic(part)!.seconds! - length) <= frame, `${start} ${length}`);
     const at = Buffer.from(RAMP).indexOf(Buffer.from(part));
@@ -236,6 +239,32 @@ test("the needle is in the grooves from the first note to the last, and off the 
   assert.ok(from(AT_REST) > DECK.disc.r + 10);
   const p = needleAt(AT_REST);
   assert.ok(p.x < DECK.width && p.y < DECK.height && p.x > 0 && p.y > 0, "and still on the deck");
+});
+
+test("the arm is over the record in well under half a second, is lifted on the way, and never jumps", () => {
+  assert.ok(TAKES.groove <= 500 && TAKES.rest <= 600 && TAKES.hop <= 250);
+  const start = { angle: armAngle(0), down: 1 };
+  for (const [from, to] of [[RESTING, start], [start, RESTING], [start, { angle: armAngle(1), down: 1 }]] as const) {
+    assert.deepEqual(swung(from, to, 0).angle, from.angle);
+    assert.deepEqual([swung(from, to, 1), swung(from, to, 7)], [to, to]);
+    const way = Array.from({ length: 61 }, (_, i) => swung(from, to, i / 60));
+    const whole = Math.abs(to.angle - from.angle), towards = Math.sign(to.angle - from.angle);
+    way.slice(1).forEach((a, i) => {
+      const step = (a.angle - way[i].angle) * towards;
+      assert.ok(step >= -1e-9 && step < whole * 0.04, `one way only, and smoothly: ${step} of ${whole}`);
+    });
+    assert.equal(way[30].down, 0, "off the record while it crosses");
+  }
+  assert.equal(reachOf(RESTING, start), 1);
+  assert.ok(reachOf(start, { angle: armAngle(0.1), down: 1 }) < 0.5, "less of a way takes less time");
+});
+
+test("a very short part of an MP3 is still something that can be played, and a whole minute is a minute", () => {
+  for (const length of [0.1, 0.5, 1, 60]) {
+    const cut = mp3Cut(RAMP, 20, length)!, heard = sniffMusic(cut);
+    assert.ok(heard?.type === "audio/mpeg" && Math.abs(heard.seconds! - length) < 0.06, `${length}: ${heard?.seconds}`);
+  }
+  assert.equal(mp3Cut(RAMP, 20, 0), null);
 });
 
 test("under a film a song comes in, goes out, and is never too loud", () => {
@@ -372,19 +401,19 @@ test("a song and which part of it are kept with the gift, by name alone", async 
   assert.equal(heard.status, 200);
   assert.deepEqual(new Uint8Array(await heard.arrayBuffer()), mp3Cut(RAMP, 41.5, 25), "that part, and not a second of the rest");
   // The part has to be said, and has to be one that there is.
-  for (const part of [{}, { start: 0 }, { start: 0, length: 9 }, { start: 0, length: 31 }, { start: 70, length: 25 }, { start: -1, length: 25 }, { start: "0", length: "25" }]) {
-    await refused({ music: { track: "khat", ...part } }, 400, /10 to 30 seconds/);
+  for (const part of [{}, { start: 0 }, { start: 0, length: 0 }, { start: 0, length: 60.1 }, { start: 70, length: 25 }, { start: -1, length: 25 }, { start: "0", length: "25" }]) {
+    await refused({ music: { track: "khat", ...part } }, 400, /up to 60 seconds/);
   }
 });
 
 test("nobody can hear or be sent the whole of a song", async () => {
   place("khat");
-  for (const [start, length] of [[0, 10], [30, 25], [60, 30]]) {
+  for (const [start, length] of [[0, 0.1], [0, 10], [30, 60], [60, 30]]) {
     const res = await sample(`khat?start=${start}&length=${length}`);
     assert.deepEqual([res.status, res.headers.get("content-type")], [200, "audio/mpeg"]);
     assert.deepEqual(new Uint8Array(await res.arrayBuffer()), mp3Cut(RAMP, start, length));
   }
-  for (const asked of ["khat?", "khat?start=0", "khat?length=25", "khat?start=0&length=90", "khat?start=0&length=1", "khat?start=66&length=25", "khat?start=x&length=25", "khat?start=&length="]) assert.equal((await sample(asked)).status, 404, asked);
+  for (const asked of ["khat?", "khat?start=0", "khat?length=25", "khat?start=0&length=90", "khat?start=0&length=0", "khat?start=0&length=60.1", "khat?start=66&length=25", "khat?start=x&length=25", "khat?start=&length="]) assert.equal((await sample(asked)).status, 404, asked);
 });
 
 test("a song cannot be sent while there is no leave to play it, nor one that is not of the eleven", async () => {
@@ -424,8 +453,7 @@ test("what is not a song, is too much of one, or is nobody's to share, is refuse
   await refused({ music: MINE, song: "words" }, 400, /empty/);
   await refused({ music: MINE, song: file("film.mp4") }, 415, /not one that can be played/);
   await refused({ music: MINE, song: new Blob(["<script>alert(1)</script>"], { type: "audio/mpeg" }) }, 415, /not one/);
-  await refused({ music: MINE, song: file("long.mp3") }, 413, /30 seconds at most/);
-  await refused({ music: MINE, song: file("tagged.mp3") }, 400, /10 seconds at least/);
+  await refused({ music: MINE, song: file("long.mp3") }, 413, /60 seconds at most/);
   await refused({ music: MINE, song: new Blob([new Uint8Array(MUSIC.bytes + 1)]) }, 413, /too large/);
 });
 
@@ -458,7 +486,7 @@ test("a song is behind the passcode, the day, the end and the withdrawal", async
   assert.equal(recordOf(mine.token).music.title, "");
 
   const short = await send(song);
-  later(21 * MINUTE);
+  later(61 * MINUTE);
   assert.equal((await music(short.token)).status, 410);
   later(2 * DAY + 3 * 60 * MINUTE);
   assert.equal((await music(sealed.token)).status, 200, "and on its day it plays");
@@ -691,7 +719,7 @@ test("an agreement that does not say enough is no agreement", async () => {
     [{ id: "barsaat" }, /id has to be "khat"/], [{ title: "" }, /title/], [{ artist: undefined }, /artist/], [{ artist: ["Navjot Ahuja"] }, /artist/],
     [{ isrc: undefined }, /isrc/], [{ isrc: null }, /isrc/], [{ isrc: "khat" }, /isrc/],
     [{ audio: undefined }, /audio\.key/], [{ audio: { ...audio, key: "songs/barsaat/audio.mp3" } }, /audio\.key/], [{ audio: { ...audio, type: "audio/wav" } }, /audio\.type/],
-    [{ audio: { ...audio, seconds: "90" } }, /seconds/], [{ audio: { ...audio, seconds: 9 } }, /seconds/],
+    [{ audio: { ...audio, seconds: "90" } }, /seconds/], [{ audio: { ...audio, seconds: 0 } }, /seconds/],
     [{ audio: { ...audio, bytes: LARGEST + 1 } }, /bytes/], [{ audio: { ...audio, sha256: "abc" } }, /sha256/], [{ audio: { ...audio, heights: "<b>" } }, /heights/],
     [{ artwork: { key: "https://example.com/sleeve.jpg" } }, /artwork\.key/],
     [{ recording: undefined }, /recording\.holder/], [{ recording: { ...recording, reference: " " } }, /recording\.reference/],

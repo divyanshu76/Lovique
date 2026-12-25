@@ -4,8 +4,13 @@
  * Off means off. Nothing here starts a song while the switch is off: not the
  * letter opening, not the play button. Switching it on again picks the song up
  * only if switching it off was what stopped it.
+ *
+ * It has the arm as well. Where the needle is follows from what the sound is
+ * doing and from nothing else, so there is one clock and not two. Pressing play
+ * sends the arm across at once, and the first note comes as it lands.
  */
-import { QUIET, Sound, type SoundState } from "@/lib/audio/sound";
+import { QUIET, Sound, leaveFloor, type SoundState } from "@/lib/audio/sound";
+import { RESTING, TAKES, armAngle, reachOf, swung, type Arm } from "./tonearm";
 
 export interface MusicState extends SoundState {
   on: boolean;
@@ -16,11 +21,61 @@ export interface MusicState extends SoundState {
 export class MusicSound extends Sound<MusicState> {
   private cutShort = false;
   private notNow = false;
+  private move: { from: Arm; to: "rest" | "groove"; began: number; takes: number } = { from: RESTING, to: "rest", began: 0, takes: 0 };
+  /** How many record players show it. With none, there is no needle to wait for. */
+  private decks = 0;
+  private still = false;
 
-  /** `like` is the player this one takes the place of, whose switch and volume it keeps. */
+  /** `like` is the player this one takes the place of, whose switch, volume and arm it keeps. */
   constructor(src: string | (() => string), private length: number, like?: MusicSound) {
     const { on, muted, volume } = like?.now() ?? { on: true, muted: false, volume: 0.9 };
     super(src, { ...QUIET, on, muted, volume }, "song");
+    if (!like) return;
+    this.still = like.still;
+    this.send("rest", like.arm());
+  }
+
+  /** A record player that shows it, for as long as it does. `still` where nothing should be seen to move. */
+  deck = (still: boolean) => {
+    this.decks++;
+    this.still = still;
+    return () => void this.decks--;
+  };
+
+  // --- the arm
+  private send(to: "rest" | "groove", from: Arm, takes?: number) {
+    this.move = { from, to, began: performance.now(), takes: this.still ? 0 : (takes ?? TAKES[to] * reachOf(from, this.goal(to))) };
+  }
+  private goal(to: "rest" | "groove", state = this.state): Arm {
+    if (to === "rest") return RESTING;
+    // While it plays, the sound itself is asked: what was last said of it is a quarter of a second old.
+    const seconds = state.at === "playing" && this.audio ? this.audio.currentTime : state.seconds;
+    return { angle: armAngle(seconds / this.length), down: 1 };
+  }
+  private armIn(state: MusicState, now = performance.now()): Arm {
+    const { from, to, began, takes } = this.move;
+    return swung(from, this.goal(to, state), takes > 0 ? (now - began) / takes : 1);
+  }
+  arm = (now = performance.now()): Arm => this.armIn(this.state, now);
+  /** What it is doing: on its rest, on the record, or on its way. */
+  get armAt(): "rest" | "down" | "up" {
+    const { to, began, takes } = this.move;
+    if (performance.now() - began < takes) return "up";
+    return to === "rest" ? "rest" : "down";
+  }
+
+  protected changed(was: MusicState) {
+    const { at, on, seconds } = this.state;
+    const to = on && (at === "loading" || at === "playing" || at === "paused") ? "groove" : "rest";
+    if (to !== this.move.to) return this.send(to, this.armIn(was));
+    if (to === "rest") return;
+    // Taken to another place in the song: a short hop there.
+    const from = was.at === "playing" && this.audio ? this.audio.currentTime : was.seconds;
+    if (seconds !== was.seconds && Math.abs(seconds - from) > 0.3) this.send(to, this.armIn(was), TAKES.hop);
+  }
+  /** Until the needle is down. Not for a song that begins by itself, which nobody is watching for. */
+  protected lead(unasked: boolean) {
+    return unasked || !this.decks ? 0 : this.move.began + this.move.takes - performance.now();
   }
 
   /** Once, as the letter opens. If the browser says no, it is not asked again. */
@@ -33,6 +88,18 @@ export class MusicSound extends Sound<MusicState> {
     if (this.state.at !== "blocked") return;
     this.notNow = true;
     this.say({ at: "paused", seconds: 0 });
+  };
+
+  /** Quiet, the arm back on its rest, and the song at its beginning. */
+  stop = () => {
+    if (!this.going && this.state.at !== "paused") return;
+    this.uncue();
+    leaveFloor(this);
+    this.notNow = true;
+    this.say({ at: "idle", seconds: 0 });
+    if (!this.audio) return;
+    this.audio.pause();
+    this.audio.currentTime = 0;
   };
 
   protected play(unasked = false) {
@@ -81,8 +148,8 @@ export class MusicSound extends Sound<MusicState> {
   seek = (seconds: number) => {
     if (!this.audio || this.state.at === "trouble") return;
     const to = Math.min(Math.max(0, seconds), Math.max(0, this.length - 0.05));
-    this.audio.currentTime = to;
     this.say(this.state.at === "ended" ? { at: "paused", seconds: to } : { seconds: to });
+    this.audio.currentTime = to;
   };
 }
 

@@ -44,9 +44,15 @@ let last: { at: number; all: Promise<Record<string, Licence>> } | null = null;
 /** Everything that may be played now, in the place that is asking. */
 async function licences(place: string | null, now = Date.now()): Promise<Record<string, Licence>> {
   if (!storageReady(LIBRARY)) return {};
-  if (!last || Math.abs(now - last.at) > FRESH) last = { at: now, all: read().catch(() => ({})) };
+  if (!last || Math.abs(now - last.at) > FRESH) last = { at: now, all: read().catch(unread) };
   const here = (l: Licence) => !l.where || (place !== null && l.where.includes(place));
   return Object.fromEntries(Object.entries(await last.all).filter(([, l]) => l.from <= now && now < l.until && here(l)));
+}
+
+/** Not one song plays then, and nobody would know why. What went wrong is named, and nothing of the bucket is. */
+function unread(err: unknown): Record<string, Licence> {
+  console.error(`music: no song is played, because the bucket of songs could not be read (${err instanceof Error ? err.name : "unknown"})`);
+  return {};
 }
 
 async function read(): Promise<Record<string, Licence>> {

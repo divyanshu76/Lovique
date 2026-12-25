@@ -3,7 +3,7 @@
  *
  * Everything here happens on the device. The file is opened, looked at, played
  * and cut in memory. Nothing is sent until the gift is, and what is sent then
- * is the part that was chosen: ten to thirty seconds, and never the file.
+ * is the part that was chosen: a minute at the most, and never the file.
  */
 import { mp3Cut, sniffMusic } from "@/lib/gift/audio";
 import { CLIP, heightsOf, type Clip } from "./clip";
@@ -80,7 +80,8 @@ export async function openFile(file: File): Promise<Opened> {
       // left is sent as plain sound, on one side and a little less bright.
       const cut = mp3 && mp3Cut(mp3, clip.start, clip.length);
       if (cut && cut.length <= MUSIC.bytes && Math.abs((sniffMusic(cut)?.seconds ?? 0) - clip.length) < 0.2) return new Blob([cut], { type: "audio/mpeg" });
-      const rate = 32_000;
+      // Less bright still for a long one, so that a whole minute is not too much to send.
+      const rate = Math.min(32_000, Math.floor((MUSIC.bytes - 1024) / (2 * clip.length) / 1000) * 1000);
       const down = new OfflineAudioContext(1, Math.round(clip.length * rate), rate);
       const from = down.createBufferSource();
       from.buffer = song;
@@ -93,5 +94,5 @@ export async function openFile(file: File): Promise<Opened> {
 
 function fits(seconds: number) {
   if (seconds > FILE.seconds) throw new SongError(`That one is ${long(seconds)} long. A file can be ${FILE.seconds / 60} minutes at most.`);
-  if (seconds < CLIP.least) throw new SongError(`That one is ${seconds.toFixed(1)} seconds long. It has to be ${CLIP.least} seconds at least.`);
+  if (seconds < CLIP.least) throw new SongError("There is nothing to hear in that file.");
 }
