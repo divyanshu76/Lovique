@@ -58,7 +58,8 @@ export async function openSite({ hosting = true } = {}) {
       TEST_CLOCK: clock,
       R2_ACCOUNT_ID: r2, R2_ACCESS_KEY_ID: r2, R2_SECRET_ACCESS_KEY: r2, R2_BUCKET: r2,
       R2_ENDPOINT: bucket.url,
-      ...(hosting ? SONGS : {}),
+      // Said even when there are none, or Next would take them from .env.local.
+      ...(hosting ? SONGS : Object.fromEntries(Object.keys(SONGS).map((k) => [k, ""]))),
       GIFT_COOKIE_SECRET: "test",
       GIFT_LIFETIME_MINUTES: "",
     },

@@ -5,12 +5,15 @@
  * parts that go wrong, without a real bucket or anybody's credentials.
  *
  * The bucket called "songs" is a second one, as in life: another key opens it,
- * neither key opens the other's, and it can be read and not written.
+ * neither key opens the other's, and it can be read and not written. A third key
+ * can write to it, and is not one that the app is ever told.
  */
 import http from "node:http";
 
 /** What the app is told, for the bucket of songs. */
 export const SONGS = { R2_MUSIC_BUCKET: "songs", R2_MUSIC_ACCESS_KEY_ID: "reader", R2_MUSIC_SECRET_ACCESS_KEY: "reader" };
+
+export const UPLOADER = { R2_MUSIC_UPLOAD_ACCESS_KEY_ID: "writer", R2_MUSIC_UPLOAD_SECRET_ACCESS_KEY: "writer" };
 
 export async function openBucket(port = 0) {
   /** @type {Map<string, { type: string, bytes: Buffer }>} */
@@ -26,13 +29,14 @@ export async function openBucket(port = 0) {
     const [, name, ...rest] = decodeURIComponent(req.url.split("?")[0]).split("/");
     const key = rest.join("/");
     const kept = name === "songs" ? songs : gifts;
-    const reader = /Credential=reader\//.test(req.headers.authorization ?? "");
+    const who = /Credential=(\w+)\//.exec(req.headers.authorization ?? "")?.[1];
+    const ofSongs = who === "reader" || who === "writer";
     if (kept === songs) asked.push(`${req.method} ${key}`);
     const parts = [];
     req.on("data", (d) => parts.push(d));
     req.on("end", () => {
       if (down) return res.writeHead(403).end("<Error><Code>AccessDenied</Code></Error>");
-      if (reader !== (kept === songs) || (reader && !["GET", "HEAD"].includes(req.method))) {
+      if (!who || ofSongs !== (kept === songs) || (who === "reader" && !["GET", "HEAD"].includes(req.method))) {
         refused.push(`${req.method} ${name}/${key}`);
         return res.writeHead(403).end("<Error><Code>AccessDenied</Code></Error>");
       }
@@ -41,7 +45,7 @@ export async function openBucket(port = 0) {
       if (req.method === "GET" && query.get("list-type") === "2") {
         const found = [...kept.keys()].filter((k) => k.startsWith(query.get("prefix") ?? "") && k > (query.get("start-after") ?? "")).sort().slice(0, Number(query.get("max-keys") ?? 1000));
         return res.writeHead(200, { "content-type": "application/xml" }).end(
-          `<?xml version="1.0"?><ListBucketResult><IsTruncated>false</IsTruncated>${found.map((k) => `<Contents><Key>${k}</Key></Contents>`).join("")}</ListBucketResult>`);
+          `<?xml version="1.0"?><ListBucketResult><IsTruncated>false</IsTruncated>${found.map((k) => `<Contents><Key>${k}</Key><Size>${kept.get(k).bytes.length}</Size></Contents>`).join("")}</ListBucketResult>`);
       }
       if (req.method === "PUT") {
         const chunked = /aws-chunked/.test(req.headers["content-encoding"] ?? "");

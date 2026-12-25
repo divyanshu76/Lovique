@@ -9,7 +9,7 @@ import { mp3Cut, sniffMusic } from "@/lib/gift/audio";
 import { CLIP, heightsOf, type Clip } from "./clip";
 import { aacOf, wavOf } from "./make";
 import { MUSIC } from "./song";
-import { readTags } from "./tags";
+import { nameFrom, readTags } from "./tags";
 
 /** The endings are there because phones often do not know the types. */
 export const ACCEPT = "audio/wav,audio/x-wav,audio/mpeg,audio/mp4,audio/x-m4a,audio/aac,audio/ogg,audio/webm,.wav,.mp3,.m4a,.aac,.ogg,.oga,.opus,.weba,.webm";
@@ -68,7 +68,7 @@ export async function openFile(file: File): Promise<Opened> {
   const part = ({ start, length }: Clip) => sides.map((s) => s.subarray(Math.round(start * RATE), Math.round((start + length) * RATE)));
   return {
     file,
-    title: (tags.title || file.name.replace(/\.[^.]{1,5}$/, "").replace(/_+/g, " ").trim() || "Our song").slice(0, MUSIC.title),
+    title: tags.title.slice(0, MUSIC.title) || nameFrom(file.name, MUSIC.title),
     line: tags.artist.slice(0, MUSIC.title) || "From your device",
     seconds: song.duration,
     heights: heightsOf(sides),

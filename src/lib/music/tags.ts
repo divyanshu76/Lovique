@@ -288,3 +288,16 @@ function bareWebm(b: Uint8Array): Uint8Array<ArrayBuffer> | null {
   }
   return out.slice(0, whole);
 }
+
+/** What a video or a download says about itself, and not about the song. */
+const LABEL = /[([{][^)\]}]*\b(official|lyrics?|lyrical|audio|video|hd|hq|4k|\d{2,3} ?kbps)\b[^)\]}]*[)\]}]/gi;
+
+/** A song's name out of its file's name: no longer than there is room for, and never ending inside a word. */
+export function nameFrom(file: string, most: number): string {
+  const whole = file.replace(/\.[^.]{1,5}$/, "").replace(/_+/g, " ");
+  const tidy = (t: string) => t.replace(/\s+/g, " ").replace(/^[\s\-–—|,]+|[\s\-–—|,]+$/g, "");
+  const name = tidy(whole.replace(LABEL, " ")) || tidy(whole) || "Our song";
+  if (name.length <= most) return name;
+  const end = name.lastIndexOf(" ", most);
+  return tidy(name.slice(0, end > most / 3 ? end : most));
+}

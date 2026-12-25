@@ -382,6 +382,8 @@
 /* --- while the gift is opened ------------------------------------------------------ */
 
 .gift-music { position: fixed; z-index: 6; top: max(0.9rem, env(safe-area-inset-top)); right: max(0.9rem, env(safe-area-inset-right)); animation: melody-in 0.6s var(--ease) both; }
+/* Not while it has been come to by keyboard: what is held on to does not vanish. */
+.gift-music[data-aside="true"]:not(:has(:focus-visible)) .melody-mark { visibility: hidden; opacity: 0; scale: 0.8; }
 @keyframes melody-in { from { opacity: 0; translate: 0 -10px; } }
 .melody-mark {
   position: relative;
@@ -395,6 +397,7 @@
   box-shadow: 0 0 0 0.24rem #fbe9d8, 0 0 0 0.3rem rgb(255 255 255 / 0.8), 3px 9px 16px -3px rgb(57 65 58 / 0.5);
   -webkit-tap-highlight-color: transparent;
   cursor: pointer;
+  transition: opacity 0.3s var(--ease), scale 0.3s var(--ease), visibility 0.3s;
 }
 .melody-badge {
   position: absolute;

@@ -1,7 +1,7 @@
 # Where the eleven songs live
 
-As of 25 December 2026 the private bucket `lovique-music` **exists and is empty**, and the site has no key
-for it. So the eleven songs are listed, and none of them plays. Who has to give leave, and for what, is in
+As of 25 December 2026 the private bucket `lovique-music` **exists**, sound has been sent to it and fetched back
+unchanged, and the site has no key for it yet. So the eleven songs are listed, and none of them plays. Who has to give leave, and for what, is in
 [`LICENSING.md`](LICENSING.md).
 
 ## Two buckets, with nothing in common
@@ -74,19 +74,41 @@ Two keys, for two jobs. Make both yourself, and paste neither into a chat, an is
 
    The account is the one the site has, in `R2_ACCOUNT_ID`. Change none of the settings that are there.
 3. Deploy once, so that the site reads them. After that no song needs a deployment.
-4. **For you, to upload.** The dashboard's own upload button needs no key at all. If you use a program
-   instead, give it a second token with **Object Read & Write** on `lovique-music` only, keep it on your
-   computer, and never put it in Vercel.
+4. **For you, to upload.** A second token with **Object Read & Write**, applied to **`lovique-music` only**. It
+   goes in `.env.local` on your computer, which git ignores, and never in Vercel:
+
+   ```
+   R2_ACCOUNT_ID=
+   R2_MUSIC_BUCKET=lovique-music
+   R2_MUSIC_ACCESS_KEY_ID=              the reading key, the one that Vercel has
+   R2_MUSIC_SECRET_ACCESS_KEY=
+   R2_MUSIC_UPLOAD_ACCESS_KEY_ID=       the writing key, which Vercel must not have
+   R2_MUSIC_UPLOAD_SECRET_ACCESS_KEY=
+   ```
+
+5. Try the real thing:
+
+   ```
+   npm run song -- try
+   ```
+
+   It sends a tone that nobody owns with the writing key, fetches it with the reading key through the site's
+   own code, cuts a part out of it, and then tries what must not work: writing or deleting with the site's key,
+   fetching it with no key, and opening the gifts with either. It takes the tone away again. Of the gifts
+   it reads nothing.
 
 ## Putting a song in, changing it, taking it out
 
-- **In:** `npm run song -- check <id>` lays out `licensed/ready/songs/<id>/`. Make the folder
-  `songs/<id>/` in the bucket and upload what is in it, `song.json` last. It can be chosen within half
-  a minute.
-- **Changed:** check it again and upload all of it again. While the files do not match each other the
-  song does not play. A gift keeps where its part begins and how long it is, so a copy that begins somewhere
+- **Everything there is:** `npm run song -- upload` sends every cover and record. A recording goes with them
+  only if `check` finds nothing missing, and there is no way to tell it otherwise. Each file is fetched back
+  and compared, and what is there already is not sent again.
+- **One song in:** `npm run song -- upload <id>`. It can be chosen within half a minute.
+- **What is there:** `npm run song -- bucket`.
+- **By hand instead:** `npm run song -- check <id>` lays out `licensed/ready/songs/<id>/`. Upload what is in it to
+  `songs/<id>/` in Cloudflare, `song.json` last.
+- **Changed:** upload it again. While the files do not match each other the song does not play. A gift keeps where its part begins and how long it is, so a copy that begins somewhere
   else gives gifts already sent another part.
-- **Out:** delete its `song.json`. It stops within half a minute, in gifts already sent too. Those
-  still open, and are silent.
+- **Out:** `npm run song -- remove <id>`, or delete its `song.json` by hand. It stops within half a minute, in
+  gifts already sent too. Those still open, and are silent.
 
-If one does not play, Vercel's log says which and why, in a line that begins `music:`.
+If one that says it is uploaded does not play, Vercel's log says which and why, in a line that begins `music:`.

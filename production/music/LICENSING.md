@@ -174,11 +174,14 @@ deployed and no code is changed.
    npm run song -- check khat
    ```
 
-4. Upload what it laid out in `licensed/ready/songs/khat/` to `songs/khat/` in the **music** bucket,
-   `song.json` last.
+4. Send it. It goes straight to the music bucket, and is fetched back and compared:
+
+   ```
+   npm run song -- upload khat
+   ```
 
 Within half a minute the song moves to "Ready to play". It stops by itself on its last day, in gifts
-already sent too. To stop one sooner, delete its `song.json` from the bucket. `npm run song` by itself
+already sent too. To stop one sooner: `npm run song -- remove khat`. `npm run song` by itself
 says how far each of the eleven is.
 
 The site refuses what is not written down, and checks that each file is the one agreed on. It cannot

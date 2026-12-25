@@ -89,7 +89,12 @@ test("it begins with the letter, not before, and goes on over the portrait", asy
   await her.page.waitForTimeout(700);
   keep("gift-portrait-playing", await her.page.screenshot());
   assert.equal((await deck(her.page)).arm, "down");
-  // The little record and the big one are the same music.
+  // The little record steps aside for the big one, so as not to lie on the letter, and comes back.
+  const little = her.page.locator(".melody-mark");
+  await little.waitFor({ state: "hidden" });
+  await her.page.locator(".gift-words p").first().evaluate((e) => e.scrollIntoView({ block: "end" }));
+  await little.waitFor();
+  // They are the same music.
   await her.page.getByRole("button", { name: "Pause the music, Khat" }).click();
   await at(her.page, "paused");
   assert.equal((await deck(her.page)).at, "paused");

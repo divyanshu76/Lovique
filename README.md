@@ -401,9 +401,10 @@ artwork. If you are given leave to use one:
 
 1. `npm run song -- import <id> <file>` makes the copy that is played, from the label's WAV. The WAV is only read.
 2. Write what was agreed in `licensed/<id>/song.json`, which git ignores.
-3. `npm run song -- check <id>` says what is missing, or lays out the folder to upload.
-4. Upload that to `songs/<id>/` in the bucket of songs. That is a private bucket of its own, apart from the
-   gifts, which the site may only read: [`STORAGE.md`](production/music/STORAGE.md).
+3. `npm run song -- check <id>` says what is missing.
+4. `npm run song -- upload <id>` sends it to the bucket of songs. That is a private bucket of its own, apart from
+   the gifts, which the site may only read: [`STORAGE.md`](production/music/STORAGE.md). `npm run song -- try` tries
+   that bucket and its keys.
 
 It can be chosen within half a minute, and nothing needs deploying. What has to be written there is in
 [`licence.ts`](src/lib/music/licence.ts): leave for the recording, and separately for the words and tune, to

@@ -13,7 +13,7 @@ import { m4aOf, wavOf } from "@/lib/music/make";
 import { BEFORE, MUSIC } from "@/lib/music/song";
 import { AT_REST, DECK, armAngle, needleAt } from "@/lib/music/tonearm";
 import { LARGEST, readLicence } from "@/lib/music/licence";
-import { readTags, withoutTags } from "@/lib/music/tags";
+import { nameFrom, readTags, withoutTags } from "@/lib/music/tags";
 import { FADE_OUT, fadesFor, levelFor } from "@/lib/video/score";
 import { mp3Cut, sniffMusic } from "@/lib/gift/audio";
 
@@ -740,4 +740,19 @@ test("what is written down about each of the eleven is all there, and says that 
     files.add(s.master.sha256);
   }
   assert.equal(files.size, 11, "no file is two songs");
+});
+
+test("a file's name becomes a song's name, without what the download said, and not cut inside a word", () => {
+  for (const [file, name] of [
+    ["Barsaat_-_Banjaare_(Official_Video).wav", "Barsaat - Banjaare"],
+    ["Navjot_Ahuja_-_Khat_(Official_Audio).wav", "Navjot Ahuja - Khat"],
+    ["Our song [320kbps].mp3", "Our song"],
+    ["KALYANI (with Shreya Ghoshal).m4a", "KALYANI (with Shreya Ghoshal)"],
+    ["(Official Video).mp3", "(Official Video)"],
+    ["गुज़ारिश.ogg", "गुज़ारिश"],
+    ["_.mp3", "Our song"],
+    ["voice", "voice"],
+  ]) assert.equal(nameFrom(file, 80), name);
+  assert.equal(nameFrom("Gehra_Hua_(Lyrical)_Dhurandhar_Ranveer_Singh,_Sara_A,_Shashwat_Sachdev.wav", 40), "Gehra Hua Dhurandhar Ranveer Singh, Sara");
+  assert.equal(nameFrom(`${"x".repeat(90)}.mp3`, 80).length, 80, "one word that is too long is cut where it has to be");
 });

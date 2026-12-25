@@ -63,7 +63,10 @@ async function read(): Promise<Record<string, Licence>> {
 
 async function one(id: string): Promise<Licence | null> {
   const bytes = await getObject(recordKey(id), LIBRARY);
-  const { licence, wrong } = readLicence(id, bytes && JSON.parse(new TextDecoder().decode(bytes)));
+  const said = bytes && JSON.parse(new TextDecoder().decode(bytes));
+  // Only what is known of it, with no recording: most of them, and nothing is the matter.
+  if (said?.upload?.status === "not uploaded") return null;
+  const { licence, wrong } = readLicence(id, said);
   if (!licence) return off(id, `${wrong.length} things are missing or wrong in its song.json`);
   const size = await sizeOf(audioKey(id), LIBRARY);
   return size === licence.bytes ? licence : off(id, size === null ? "its recording is not there" : "its recording is another size");

@@ -6,7 +6,11 @@
  * A small record in the corner, turning while there is music, which can be
  * pressed at any time. If the browser would not begin by itself, a card says so
  * once and waits. It never tries again on its own.
+ *
+ * While the record player itself is on the screen it steps aside: it would be
+ * the same thing twice, and on a phone it would lie on the words beside it.
  */
+import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { PauseIcon, PlayIcon } from "@/components/extras/VoicePlayer";
 import type { MusicSound } from "@/lib/music/player";
@@ -21,6 +25,14 @@ export function GiftMusic({ sound, track, asks }: {
   asks: boolean;
 }) {
   const { at, on, trouble } = useMusic(sound);
+  const [aside, setAside] = useState(false);
+  useEffect(() => {
+    const player = asks ? null : document.querySelector(".gift-words .tt");
+    if (!player) return;
+    const watch = new IntersectionObserver(([seen]) => setAside(seen.isIntersecting), { threshold: 0.5 });
+    watch.observe(player);
+    return () => { watch.disconnect(); setAside(false); };
+  }, [asks]);
   const going = at === "playing" || at === "loading";
   const press = () => {
     // Pressing it while the switch is off is asking for music.
@@ -29,7 +41,7 @@ export function GiftMusic({ sound, track, asks }: {
     if (on || (then !== "playing" && then !== "loading")) sound.toggle();
   };
   return (
-    <div className="gift-music" data-at={at}>
+    <div className="gift-music" data-at={at} data-aside={aside}>
       {at === "blocked" && asks ? (
         <div className="melody" role="group" aria-label={`The song: ${track.title}`}>
           <span className="melody-disc" aria-hidden="true"><Vinyl cover={track.cover} turning={false} /></span>

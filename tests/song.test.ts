@@ -1,7 +1,7 @@
 /** `npm run song`: that a file is only ever taken for the song it was matched to, and that what is laid out is what the site plays. */
 import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+import { execFile, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -11,6 +11,7 @@ import { mp3Cut, sniffMusic } from "@/lib/gift/audio";
 import { CATALOGUE } from "@/lib/music/catalogue";
 import { readLicence } from "@/lib/music/licence";
 import { wavOf } from "@/lib/music/make";
+import { SONGS, UPLOADER, openBucket } from "./bucket.mjs";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 const IDS = CATALOGUE.map((e) => e.id);
@@ -121,4 +122,80 @@ test("filled in, it is laid out as the bucket has it, and taken back when it no 
   write();
   writeFileSync(at("licensed", "khat", "audio.mp3"), "another");
   assert.match(song("check", "khat").said, /not the one that was imported/);
+});
+
+/** The same, with a bucket to reach. That is in this process, so nothing here may stand still meanwhile. */
+function reach(bucket: { url: string }, change: Record<string, string>, ...words: string[]) {
+  const env = { ...process.env, LICENSED_DIR: at("licensed"), SONGS_DIR: at("songs"), RECORDS_DIR: at("records"), R2_ACCOUNT_ID: "test", R2_ENDPOINT: bucket.url, R2_BUCKET: "gifts", ...SONGS, ...UPLOADER, ...change };
+  return new Promise<{ ok: boolean; said: string }>((done) =>
+    execFile(process.execPath, ["--disable-warning=MODULE_TYPELESS_PACKAGE_JSON", "--import", "./tests/setup.mjs", "tools/song.mjs", ...words], { cwd: root, env }, (err, out, wrong) => done({ ok: !err, said: out + wrong })));
+}
+
+test("sent straight to the bucket: every cover and record, and only the recording there is leave for", { skip }, async () => {
+  assert.ok(song("import", "khat", at("songs", "Song 6.wav")).ok);
+  const leave = { status: "licensed", holder: "Test", reference: "T", allows: ["host", "stream", "commercial"] };
+  const mine = () => read("licensed", "khat", "song.json");
+  const write = (change: object = {}) => writeFileSync(at("licensed", "khat", "song.json"), JSON.stringify({ ...mine(), isrc: "ZZTST2600001", recording: leave, composition: [leave], territory: "world", from: "2026-01-01", until: "2090-01-01", verification: { status: "verified", by: "A test", on: "2026-12-25" }, ...change }));
+  write();
+  const bucket = await openBucket();
+  try {
+    const none = await reach(bucket, { R2_MUSIC_UPLOAD_SECRET_ACCESS_KEY: "" }, "upload");
+    assert.ok(!none.ok);
+    assert.match(none.said, /- R2_MUSIC_UPLOAD_SECRET_ACCESS_KEY\n/);
+    const wrong = await reach(bucket, { R2_MUSIC_BUCKET: "gifts" }, "upload");
+    assert.ok(!wrong.ok);
+    assert.match(wrong.said, /the bucket the gifts are in/);
+    assert.deepEqual([bucket.kept.size, bucket.songs.size, bucket.asked.length], [0, 0, 0]);
+
+    const { ok, said } = await reach(bucket, {}, "upload");
+    assert.ok(ok, said);
+    assert.equal(said.match(/NOT its recording/g)?.length, 10);
+    assert.match(said, /khat +cover, record and recording are there/);
+    assert.deepEqual([...bucket.songs.keys()].sort(), [...IDS.flatMap((id) => [`songs/${id}/cover.webp`, `songs/${id}/song.json`]), "songs/khat/audio.mp3"].sort());
+    assert.equal(bucket.kept.size, 0, "and nothing went where the gifts are");
+    const puts = bucket.asked.filter((a: string) => a.startsWith("PUT songs/khat"));
+    assert.deepEqual(puts, ["PUT songs/khat/cover.webp", "PUT songs/khat/audio.mp3", "PUT songs/khat/song.json"], "the record last");
+    const there = JSON.parse(String(bucket.songs.get("songs/bairan/song.json")!.bytes));
+    assert.deepEqual([there.title, there.recording.status, there.upload.status], ["Bairan", "not licensed", "not uploaded"]);
+
+    // And the site's own code plays that one, and none of the others.
+    Object.assign(process.env, { R2_ACCOUNT_ID: "test", R2_ENDPOINT: bucket.url, R2_BUCKET: "gifts", ...SONGS });
+    const { licensedPart, openTerms } = await import("@/lib/music/library");
+    assert.deepEqual(Object.keys(await openTerms(null)), ["khat"]);
+    const part = await licensedPart("khat", 2, 10, null);
+    assert.ok(part && Math.abs((sniffMusic(part.bytes)?.seconds ?? 0) - 10) < 0.1);
+    assert.equal(await licensedPart("bairan", 2, 10, null), null);
+
+    // Sent again, nothing is sent.
+    const before = bucket.asked.length;
+    assert.ok((await reach(bucket, {}, "upload")).ok);
+    assert.deepEqual(bucket.asked.slice(before).filter((a: string) => a.startsWith("PUT")), []);
+    assert.match((await reach(bucket, {}, "bucket")).said, /khat +cover +record +recording, [\d.]+ MB +PLAYS\n/);
+
+    // Leave that has run out is no leave.
+    write({ from: "2020-01-01", until: "2021-01-01" });
+    assert.match((await reach(bucket, {}, "upload", "khat")).said, /NOT its recording[^]*last day/);
+    assert.match((await reach(bucket, {}, "bucket")).said, /khat +cover +record +recording, [\d.]+ MB +does not play/);
+    assert.ok((await reach(bucket, {}, "remove", "khat")).ok);
+    assert.ok(!bucket.songs.has("songs/khat/audio.mp3") && bucket.songs.has("songs/khat/cover.webp"));
+  } finally {
+    await bucket.close();
+  }
+});
+
+test("trying the bucket says so when a key can do more than it should", { skip }, async () => {
+  const bucket = await openBucket();
+  try {
+    const good = await reach(bucket, {}, "try");
+    assert.ok(good.ok, good.said);
+    assert.equal(good.said.match(/✔/g)?.length, 9);
+    // The key for uploading, given to the site by mistake.
+    const wide = await reach(bucket, { R2_MUSIC_ACCESS_KEY_ID: "writer", R2_MUSIC_SECRET_ACCESS_KEY: "writer" }, "try");
+    assert.ok(!wide.ok);
+    assert.match(wide.said, /✖ the site's key cannot write/);
+    assert.match(wide.said, /✖ the site's key cannot delete/);
+    assert.deepEqual([bucket.songs.size, bucket.kept.size], [0, 0], "and it leaves nothing behind");
+  } finally {
+    await bucket.close();
+  }
 });
