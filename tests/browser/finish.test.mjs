@@ -32,6 +32,9 @@ const at = (page) => page.evaluate(() => document.activeElement?.id || document.
 /** All of it is on the screen, and it is all in one piece. */
 const inSight = async (page, what) => {
   await page.waitForTimeout(350);
+  // Until something has been drawn, where it is said to be is where it was. On a
+  // busy computer that can take longer than any wait one would think to write.
+  await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
   const box = await what.boundingBox();
   const { width, height } = page.viewportSize();
   assert.ok(box.x >= 0 && box.y >= 0 && box.x + box.width <= width && box.y + box.height <= height, `${width}x${height}: ${JSON.stringify(box)}`);

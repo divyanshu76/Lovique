@@ -1,8 +1,8 @@
 /**
- * The three things that can be tucked in with a gift: words hidden in the
- * portrait, a voice, and a day to wait for.
+ * The things that can be tucked in with a gift: words hidden in the portrait,
+ * a voice, a song, and a day to wait for.
  *
- * All three need the hosted link. None of them can travel in the link that
+ * All of them need the hosted link. None of them can travel in the link that
  * carries only words, because that one has nobody behind it to keep a secret,
  * hold a recording or say what time it is.
  *
@@ -10,6 +10,7 @@
  * uses them to be helpful; the server uses them to refuse.
  */
 import type { StampArt, WaxTone } from "./types";
+import type { Song } from "@/lib/music/song";
 
 export type Reveal = "scratch" | "hold" | "lens";
 export const REVEALS: readonly Reveal[] = ["scratch", "hold", "lens"];
@@ -84,12 +85,15 @@ export interface Recording {
 export interface Extras {
   secret: { on: boolean; message: string; reveal: Reveal };
   voice: { on: boolean; recording: Recording | null };
+  /** `mine` is the sender saying that a file of theirs may be shared. */
+  music: { on: boolean; song: Song | null; mine: boolean };
   capsule: { on: boolean; date: string; time: string; zone: string; note: string };
 }
 
 export const NO_EXTRAS: Extras = {
   secret: { on: false, message: "", reveal: "scratch" },
   voice: { on: false, recording: null },
+  music: { on: false, song: null, mine: false },
   capsule: { on: false, date: "", time: "09:00", zone: "", note: "" },
 };
 

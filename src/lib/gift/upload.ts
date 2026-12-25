@@ -12,6 +12,7 @@ import type { DecodedPhoto } from "@/lib/image-processing/decode";
 import type { CropTransform } from "@/lib/image-processing/sampler";
 import type { FramingId } from "@/lib/framing";
 import type { GiftConfig } from "./types";
+import { MUSIC } from "@/lib/music/song";
 import { SEND_LIMIT, VOICE, readSecret, type Extras } from "./extras";
 import { momentOf } from "./when";
 import type { StyleMode } from "@/lib/typography-engine/types";
@@ -58,21 +59,23 @@ export interface SentGift extends HostedGiftResult {
 
 /** Everything but the photograph, as one thing that can be compared. */
 export const wrappingOf = (o: Pick<HostOptions, "gift" | "crop" | "framing" | "colour" | "extras">) => {
-  const { secret, voice, capsule } = o.extras;
+  const { secret, voice, music, capsule } = o.extras;
   // What is switched off was not sent, so changing it changes nothing.
   return JSON.stringify([
     o.gift, o.crop, o.framing, o.colour,
-    secret.on && secret, voice.on && voice.recording?.url, capsule.on && capsule,
+    secret.on && secret, voice.on && voice.recording?.url, music.on && music.song?.id, capsule.on && capsule,
   ]);
 };
 
 /** What still has to be done before these can be sent, in words, or null. */
-export function unready({ secret, voice, capsule }: Extras, maxDays: number, now = Date.now()): string | null {
+export function unready({ secret, voice, music, capsule }: Extras, maxDays: number, now = Date.now()): string | null {
   if (secret.on) {
     const read = secret.message.trim() ? readSecret(secret) : "Write the hidden message first, or switch it off.";
     if (typeof read === "string") return read;
   }
   if (voice.on && !voice.recording) return "Record your voice first, or switch it off.";
+  if (music.on && !music.song) return "Choose a song first, or switch it off.";
+  if (music.on && music.song?.from === "device" && !music.mine) return "Say that the song is yours to share, or choose another.";
   if (capsule.on) {
     if (!capsule.date) return "Choose the day it opens, or switch the waiting off.";
     const when = momentOf(capsule.date, capsule.time, capsule.zone);
@@ -94,7 +97,8 @@ export interface HostOptions {
   extras: Extras;
 }
 
-export async function hostGift(opts: HostOptions): Promise<SentGift> {
+/** `onProgress` hears how much of it has gone, from 0 to 1. */
+export async function hostGift(opts: HostOptions, onProgress: (part: number) => void = () => {}): Promise<SentGift> {
   const body = new FormData();
   body.set("photo", await encodeForUpload(opts.photo), "photo.webp");
   body.set("gift", JSON.stringify(opts.gift));
@@ -104,7 +108,7 @@ export async function hostGift(opts: HostOptions): Promise<SentGift> {
   body.set("social", opts.social ? "1" : "0");
   if (opts.passcode) body.set("passcode", opts.passcode);
 
-  const { secret, voice, capsule } = opts.extras;
+  const { secret, voice, music, capsule } = opts.extras;
   if (secret.on) body.set("secret", JSON.stringify({ message: secret.message, reveal: secret.reveal }));
   if (voice.on && voice.recording) {
     const { blob, seconds, peaks } = voice.recording;
@@ -112,9 +116,25 @@ export async function hostGift(opts: HostOptions): Promise<SentGift> {
     body.set("voice", blob, "voice");
     body.set("voiceSeconds", seconds.toFixed(2));
     body.set("voicePeaks", JSON.stringify(peaks));
-    if (blob.size + (body.get("photo") as Blob).size > SEND_LIMIT) {
-      throw new Error("The photograph and the recording are too large to send together. Try a shorter recording.");
+  }
+  if (music.on && music.song) {
+    const { from, id, track, blob } = music.song;
+    if (from === "library") body.set("music", JSON.stringify({ track: id }));
+    else if (blob) {
+      if (blob.size > MUSIC.bytes) throw new Error("That song is too large to send. Try a shorter one.");
+      body.set("music", JSON.stringify({ title: track.title, mine: music.mine, seconds: Number(track.seconds.toFixed(2)) }));
+      body.set("song", blob, "song");
     }
+  }
+  const sizeOf = (name: string) => (body.get(name) as Blob | null)?.size ?? 0;
+  if (sizeOf("photo") + sizeOf("voice") + sizeOf("song") > SEND_LIMIT) {
+    throw new Error(
+      !sizeOf("song")
+        ? "The photograph and the recording are too large to send together. Try a shorter recording."
+        : sizeOf("voice")
+          ? "The photograph, your voice and the song are too large to send together. Try a shorter song, or one from the library."
+          : "The photograph and the song are too large to send together. Try a shorter song, or one from the library.",
+    );
   }
   if (capsule.on) {
     // The day, the time and the place, as they were chosen. Which moment that
@@ -123,12 +143,9 @@ export async function hostGift(opts: HostOptions): Promise<SentGift> {
     body.set("capsule", JSON.stringify({ date, time, zone, note }));
   }
 
-  const res = await fetch("/api/gift", { method: "POST", body });
-  if (!res.ok) {
-    const said = (await res.json().catch(() => null)) as { error?: string } | null;
-    throw new Error(said?.error ?? "The gift could not be sent.");
-  }
-  const { token, manageKey, lasts, opensAt } = (await res.json()) as HostedGiftResult & { lasts: number; opensAt: string | null };
+  const res = await post("/api/gift", body, onProgress);
+  if (res.status !== 201) throw new Error((res.said as { error?: string } | null)?.error ?? "The gift could not be sent.");
+  const { token, manageKey, lasts, opensAt } = res.said as HostedGiftResult & { lasts: number; opensAt: string | null };
   return {
     token,
     manageKey,
@@ -137,6 +154,19 @@ export async function hostGift(opts: HostOptions): Promise<SentGift> {
     photo: opts.photo,
     wrapping: wrappingOf(opts),
   };
+}
+
+/** Not `fetch`, which cannot say how much of what it is sending has gone. */
+function post(url: string, body: FormData, onProgress: (part: number) => void): Promise<{ status: number; said: unknown }> {
+  return new Promise((resolve, reject) => {
+    const req = new XMLHttpRequest();
+    req.open("POST", url);
+    req.responseType = "json";
+    req.upload.onprogress = (e) => e.lengthComputable && onProgress(e.loaded / e.total);
+    req.onload = () => resolve({ status: req.status, said: req.response });
+    req.onerror = req.onabort = () => reject(new Error("The gift could not be sent. The connection may have dropped."));
+    req.send(body);
+  });
 }
 
 /**

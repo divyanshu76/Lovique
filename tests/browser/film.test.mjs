@@ -190,6 +190,9 @@ for (const [seed, { name, label, size, shape, colour }] of CASES.entries()) {
     assert.ok(times.length > SECONDS * 30 * 0.9, `${times.length} frames`);
     assert.ok(Math.abs(times.at(-1) - SECONDS) < 0.6, `lasts ${times.at(-1)}`);
 
+    const { stdout: heard } = await run("ffprobe", ["-v", "error", "-select_streams", "a", "-show_entries", "stream=codec_name", "-of", "csv=p=0", file], big);
+    assert.equal(heard.trim(), "", "no song was chosen, and it is silent");
+
     // --- what is in it
     const { stderr } = await run("ffmpeg", ["-v", "info", "-i", file, "-vf", "blackdetect=d=0.03:pix_th=0.06", "-an", "-f", "null", "-"], big);
     assert.doesNotMatch(stderr, /black_start/, "no black frames");

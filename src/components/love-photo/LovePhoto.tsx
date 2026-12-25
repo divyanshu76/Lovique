@@ -205,6 +205,7 @@ export function LovePhoto() {
             description="Your photograph, redrawn entirely out of the words “I love you” in many languages."
             secret={mySecret}
             voice={myVoice}
+            music={(extras.music.on && extras.music.song?.track) || null}
           />
         </>
       ) : null}

@@ -14,8 +14,12 @@
 export type AudioType = "audio/mp4" | "audio/webm" | "audio/ogg";
 export const AUDIO_TYPES: readonly AudioType[] = ["audio/mp4", "audio/webm", "audio/ogg"];
 
-export interface Heard {
-  type: AudioType;
+/** A song from somebody's device is most often an MP3, which no browser records. */
+export type MusicType = AudioType | "audio/mpeg";
+export const MUSIC_TYPES: readonly MusicType[] = [...AUDIO_TYPES, "audio/mpeg"];
+
+export interface Heard<T extends MusicType = AudioType> {
+  type: T;
   /** Null where the file does not say, which a file cut short may not. */
   seconds: number | null;
 }
@@ -32,14 +36,20 @@ export function sniffAudio(bytes: Uint8Array): Heard | null {
   return null;
 }
 
+export function sniffMusic(bytes: Uint8Array): Heard<MusicType> | null {
+  return sniffAudio(bytes) ?? mp3(bytes);
+}
+
 const ascii = (b: Uint8Array, at: number, n: number) => String.fromCharCode(...b.subarray(at, at + n));
 const sane = (s: number) => (Number.isFinite(s) && s > 0 ? s : null);
 
-/** Opus in Ogg. The last page is stamped with how many samples came before it. */
+/** Opus or Vorbis in Ogg. The last page is stamped with how many samples came before it. */
 function ogg(view: DataView, b: Uint8Array): Heard | null {
   const body = 27 + b[26];
-  if (ascii(b, body, 8) !== "OpusHead") return null;
-  const skip = view.getUint16(body + 10, true);
+  const vorbis = ascii(b, body, 7) === "\x01vorbis";
+  if (!vorbis && ascii(b, body, 8) !== "OpusHead") return null;
+  const skip = vorbis ? 0 : view.getUint16(body + 10, true);
+  const rate = vorbis ? view.getUint32(body + 12, true) : 48_000;
   let last = 0;
   for (let i = b.length - 27; i > 0; i--) {
     if (b[i] === 0x4f && ascii(b, i, 4) === "OggS") {
@@ -47,7 +57,7 @@ function ogg(view: DataView, b: Uint8Array): Heard | null {
       break;
     }
   }
-  return { type: "audio/ogg", seconds: sane((last - skip) / 48_000) };
+  return { type: "audio/ogg", seconds: sane((last - skip) / rate) };
 }
 
 /**
@@ -145,4 +155,52 @@ function mp4(view: DataView, b: Uint8Array): Heard | null {
   // 0xffffffff is how "not known" is written.
   const whole = found.length === 0xffffffff ? 0 : found.length;
   return { type: "audio/mp4", seconds: found.scale ? sane(Math.max(whole, found.end) / found.scale) : null };
+}
+
+const RATES = [44_100, 48_000, 32_000];
+const KBPS = [
+  [32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320],
+  [8, 16, 24, 32, 40, 48, 56, 64, 80, 96, 112, 128, 144, 160],
+];
+
+/** The frame that begins here, or null if none does. Layer III only. */
+function frame(b: Uint8Array, at: number): { size: number; seconds: number } | null {
+  if (at + 4 > b.length || b[at] !== 0xff || (b[at + 1] & 0xe6) !== 0xe2) return null;
+  const version = (b[at + 1] >> 3) & 3; // 3 is MPEG-1, 2 is MPEG-2, 0 is 2.5, and 1 is nothing
+  const kbps = KBPS[version === 3 ? 0 : 1][(b[at + 2] >> 4) - 1];
+  const rate = RATES[(b[at + 2] >> 2) & 3] / (version === 3 ? 1 : version === 2 ? 2 : 4);
+  if (version === 1 || !kbps || !rate) return null;
+  const samples = version === 3 ? 1152 : 576;
+  return { size: Math.floor((samples / 8) * 1000 * kbps / rate) + ((b[at + 2] >> 1) & 1), seconds: samples / rate };
+}
+
+/** Where the sound begins in an MP3, past whatever is written about it. */
+export const mp3Start = (b: Uint8Array) =>
+  ascii(b, 0, 3) === "ID3" ? 10 + ((b[6] & 127) * 2 ** 21 + (b[7] & 127) * 2 ** 14 + (b[8] & 127) * 128 + (b[9] & 127)) + (b[5] & 16 ? 10 : 0) : 0;
+
+/**
+ * An MP3 has no box around it and nowhere that says how long it is. It is one
+ * short frame after another, so they are counted. The first has to be followed
+ * by two more where it says they will be, or any noise would do.
+ */
+function mp3(b: Uint8Array): Heard<MusicType> | null {
+  let at = mp3Start(b);
+  const most = at + 8192;
+  const real = (from: number) => {
+    for (let n = 0, i = from; n < 3; n++) {
+      const f = frame(b, i);
+      if (!f) return false;
+      i += f.size;
+    }
+    return true;
+  };
+  while (at < b.length && at < most && !real(at)) at++;
+  if (at >= b.length || at >= most) return null;
+  let seconds = 0;
+  while (at < b.length) {
+    const f = frame(b, at);
+    seconds += f ? f.seconds : 0;
+    at += f ? f.size : 1;
+  }
+  return { type: "audio/mpeg", seconds: sane(seconds) };
 }

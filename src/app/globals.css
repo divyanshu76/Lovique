@@ -709,7 +709,7 @@ body::before {
   text-decoration-color: var(--sage-deep);
 }
 
-:where(.btn, .link, .seg button, .field, .crop, .slider, .takeback summary, .how-x, .switch, .voice button, .secret-mark, .secret-plain, .secret-bud, .secret-glass, .pick button, .wheel ul):focus-visible {
+:where(.btn, .link, .seg button, .field, .crop, .slider, .takeback summary, .how-x, .switch, .voice button, .secret-mark, .secret-plain, .secret-bud, .secret-glass, .pick button, .wheel ul, .tt-key, .songs-moods button, .song-card, .melody-mark):focus-visible {
   outline: 2.5px solid var(--sage-deep);
   outline-offset: 3px;
 }

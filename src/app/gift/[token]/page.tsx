@@ -10,9 +10,12 @@
 import { cache } from "react";
 import type { Metadata } from "next";
 import { readGift } from "@/lib/gift/store";
-import { giftState } from "@/lib/gift/record";
+import { giftState, type GiftRecord } from "@/lib/gift/record";
 import { holdsPass } from "@/lib/gift/unlock";
 import { storageReady } from "@/lib/storage/r2";
+import { entryOf, standingOf } from "@/lib/music/catalogue";
+import { licences } from "@/lib/music/library";
+import { PLAIN_COVER, songOf, type Soundtrack } from "@/lib/music/song";
 import { HostedGift } from "@/components/gift/HostedGift";
 import { GiftClosed } from "@/components/gift/GiftClosed";
 import { PassGate } from "@/components/gift/PassGate";
@@ -70,6 +73,22 @@ export async function generateMetadata({ params }: Params): Promise<Metadata> {
   };
 }
 
+/** What will be on the record player. Asked for only once the gift is open. */
+async function soundtrackOf({ music, token, gift }: GiftRecord): Promise<Soundtrack | null> {
+  if (!music) return null;
+  const src = `/api/gift/${token}/music`;
+  if (music.kind === "own") {
+    const who = gift.sender.trim();
+    return { title: music.title, line: who ? `Chosen by ${who}` : "Chosen for you", src, seconds: music.seconds, cover: PLAIN_COVER };
+  }
+  const entry = entryOf(music.id);
+  if (!entry) return null;
+  const all = entry.film ? await licences() : {};
+  const track = songOf(entry, standingOf(entry, all), all[entry.id]?.cover)?.track;
+  // Leave to play it may have ended since. Then there is no song, and the rest is as it was.
+  return track ? (entry.own ? track : { ...track, src }) : null;
+}
+
 export default async function HostedGiftPage({ params }: Params) {
   const { token } = await params;
   const { record, state, now } = await look(token);
@@ -105,6 +124,7 @@ export default async function HostedGiftPage({ params }: Params) {
       crop={record.crop}
       reveal={record.secret?.reveal ?? null}
       voice={record.voice && { seconds: record.voice.seconds, peaks: record.voice.peaks }}
+      music={await soundtrackOf(record)}
     />
   );
 }

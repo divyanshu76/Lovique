@@ -1,0 +1,368 @@
+/**
+ * The songs: what may be played and what may not, what is kept of a file and
+ * what is not, and that a song goes when its gift does.
+ */
+import { after, before, beforeEach, mock, test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { openBucket } from "./bucket.mjs";
+import { CATALOGUE, MOODS, entryOf, matches, standingOf } from "@/lib/music/catalogue";
+import { MUSIC } from "@/lib/music/song";
+import { AT_REST, DECK, armAngle, needleAt } from "@/lib/music/tonearm";
+import { readTags, withoutTags } from "@/lib/music/tags";
+import { FADE_OUT, fadesFor, levelFor } from "@/lib/video/score";
+import { sniffMusic } from "@/lib/gift/audio";
+
+const MINUTE = 60_000, DAY = 86_400_000;
+const START = Date.parse("2026-12-25T10:00:00.000Z");
+const bytesOf = (at: string) => new Uint8Array(readFileSync(new URL(at, import.meta.url)));
+const sound = (name: string) => bytesOf(`./audio/${name}`);
+const file = (name: string) => new Blob([sound(name)]);
+const has = (bytes: Uint8Array, words: string) => Buffer.from(bytes).includes(words);
+
+type Route = (token: string, headers?: Record<string, string>) => Promise<Response>;
+let bucket: Awaited<ReturnType<typeof openBucket>>;
+let create: (req: Request) => Promise<Response>;
+let music: Route, sample: Route;
+let shelf: () => Promise<Response>;
+let withdraw: (token: string, key: string) => Promise<Response>;
+let tidy: typeof import("@/lib/gift/tidy").tidy;
+let library: typeof import("@/lib/music/library");
+
+let now = START;
+/** Each test on a day of its own, so that nothing remembered from the last one is fresh. */
+const later = (ms: number) => mock.timers.setTime((now += ms));
+let n = 0;
+const someone = () => `10.4.${++n >> 8}.${n & 255}`;
+
+before(async () => {
+  bucket = await openBucket();
+  Object.assign(process.env, { R2_ACCOUNT_ID: "test", R2_ACCESS_KEY_ID: "test", R2_SECRET_ACCESS_KEY: "test", R2_BUCKET: "test", R2_ENDPOINT: bucket.url });
+  const req = (headers = {}, method = "GET") => new Request("http://x/", { method, headers: { "x-forwarded-for": someone(), ...headers } });
+  create = (await import("@/app/api/gift/route")).POST;
+  const song = await import("@/app/api/gift/[token]/music/route");
+  const heard = await import("@/app/api/music/[id]/route");
+  const gift = await import("@/app/api/gift/[token]/route");
+  music = (token, headers) => song.GET(req(headers), { params: Promise.resolve({ token }) });
+  sample = (id, headers) => heard.GET(req(headers), { params: Promise.resolve({ id }) });
+  shelf = (await import("@/app/api/music/route")).GET;
+  withdraw = (token, key) => gift.DELETE(req({ "x-manage-key": key }, "DELETE"), { params: Promise.resolve({ token }) });
+  ({ tidy } = await import("@/lib/gift/tidy"));
+  library = await import("@/lib/music/library");
+  mock.method(console, "error", () => {});
+  mock.method(console, "info", () => {});
+  mock.timers.enable({ apis: ["Date"], now });
+});
+after(async () => {
+  mock.reset();
+  mock.timers.reset();
+  await bucket.close();
+});
+beforeEach(() => {
+  later(10 * DAY);
+  bucket.kept.clear();
+  bucket.breakOn();
+});
+
+type Parts = Record<string, string | Blob | object>;
+function post(parts: Parts) {
+  const body = new FormData();
+  const photo = new Uint8Array(300).map((_, i) => (i * 31 + n) & 255);
+  photo.set(new TextEncoder().encode("RIFF\0\0\0\0WEBP"));
+  photo[20] = ++n;
+  body.set("photo", new Blob([photo]), "photo");
+  for (const [k, v] of Object.entries(parts)) {
+    if (v instanceof Blob) body.set(k, v, k);
+    else body.set(k, typeof v === "string" ? v : JSON.stringify(v));
+  }
+  return create(new Request("http://x/api/gift", { method: "POST", body, headers: { "x-forwarded-for": someone() } }));
+}
+async function send(parts: Parts) {
+  const res = await post(parts);
+  assert.equal(res.status, 201, await res.clone().text());
+  return (await res.json()) as { token: string; manageKey: string };
+}
+async function refused(parts: Parts, status: number, says: RegExp) {
+  const was = bucket.kept.size;
+  const res = await post(parts);
+  assert.equal(res.status, status);
+  assert.match(((await res.json()) as { error: string }).error, says);
+  assert.equal(bucket.kept.size, was, "and nothing was kept");
+}
+const put = (key: string, body: Uint8Array | object) =>
+  bucket.kept.set(key, { bytes: Buffer.from(body instanceof Uint8Array ? body : JSON.stringify(body)), type: "x" });
+const recordOf = (token: string) => JSON.parse(String(bucket.kept.get(`g/${token}.json`)!.bytes));
+const MINE = { title: "Evening Walk", mine: true };
+
+/* --- the catalogue ------------------------------------------------------------- */
+
+test("the twenty songs are all there, under their own names and films", () => {
+  const films = CATALOGUE.filter((e) => e.film);
+  assert.deepEqual(films.map((e) => `${e.title} | ${e.film}`), [
+    "Tum Hi Ho | Aashiqui 2", "Raabta | Agent Vinod", "Kesariya | Brahmāstra", "Shayad | Love Aaj Kal",
+    "Hawayein | Jab Harry Met Sejal", "Apna Bana Le | Bhediya", "Ranjha | Shershaah", "Tera Ban Jaunga | Kabir Singh",
+    "Agar Tum Saath Ho | Tamasha", "Jeene Laga Hoon | Ramaiya Vastavaiya", "Pehla Nasha | Jo Jeeta Wohi Sikandar",
+    "Tujh Mein Rab Dikhta Hai | Rab Ne Bana Di Jodi", "Janam Janam | Dilwale", "Khairiyat | Chhichhore",
+    "Kaise Hua | Kabir Singh", "Dil Diyan Gallan | Tiger Zinda Hai", "O Maahi | Dunki", "Ve Maahi | Kesari",
+    "Mast Magan | 2 States", "Iktara | Wake Up Sid",
+  ]);
+  assert.equal(new Set(CATALOGUE.map((e) => e.id)).size, CATALOGUE.length);
+  for (const e of films) {
+    assert.ok(e.by && e.moods.length, e.title);
+    assert.deepEqual(standingOf(e, {}), { can: "nothing" }, `${e.title} does not pretend`);
+    assert.equal(e.cover.art, undefined, "nobody's artwork is borrowed");
+  }
+  for (const m of Object.keys(MOODS)) assert.ok(CATALOGUE.some((e) => e.moods.includes(m as never)), m);
+});
+
+test("the site's own songs are what the catalogue says they are", () => {
+  const own = CATALOGUE.filter((e) => e.own);
+  assert.equal(own.length, 3);
+  for (const e of own) {
+    const bytes = bytesOf(`../public${e.own!.src}`);
+    const heard = sniffMusic(bytes);
+    assert.equal(heard?.type, "audio/mp4", e.id);
+    assert.ok(Math.abs(heard!.seconds! - e.own!.seconds) < 0.2, `${e.id}: ${heard!.seconds}`);
+    const can = standingOf(e, {});
+    assert.ok(can.can === "play" && can.sync && can.whose === "ours");
+  }
+});
+
+test("a song is found by its name, its film or whoever sings it, however it is typed", () => {
+  const find = (s: string) => CATALOGUE.filter((e) => matches(e, s)).map((e) => e.id);
+  assert.deepEqual(find("  TUM hi "), ["tum-hi-ho"]);
+  assert.deepEqual(find("brahmastra"), ["kesariya"], "without its long a");
+  assert.ok(find("arijit").length > 3);
+  assert.equal(find("").length, CATALOGUE.length);
+  assert.deepEqual(find("no such song"), []);
+});
+
+/* --- the player ------------------------------------------------------------------ */
+
+test("the needle is in the grooves from the first note to the last, and off the record at rest", () => {
+  const from = (angle: number) => {
+    const p = needleAt(angle);
+    return Math.hypot(p.x - DECK.disc.x, p.y - DECK.disc.y);
+  };
+  let last = Infinity;
+  for (let i = 0; i <= 50; i++) {
+    const r = from(armAngle(i / 50));
+    assert.ok(r < last && r < DECK.disc.r - 2 && r > DECK.label + 2, `${i}: ${r}`);
+    last = r;
+  }
+  assert.ok(Math.abs(from(armAngle(0)) - DECK.outer) < 0.1 && Math.abs(last - DECK.inner) < 0.1);
+  assert.ok(from(AT_REST) > DECK.disc.r + 10);
+  const p = needleAt(AT_REST);
+  assert.ok(p.x < DECK.width && p.y < DECK.height && p.x > 0 && p.y > 0, "and still on the deck");
+});
+
+test("under a film a song comes in, goes out, and is never too loud", () => {
+  assert.equal(levelFor(0.5), 1);
+  assert.ok(levelFor(1.4) * 1.4 <= 0.85 + 1e-9);
+  const long = fadesFor(68, 36.5);
+  assert.equal(long.gone, 36.5);
+  assert.equal(long.from, 36.5 - FADE_OUT);
+  for (const s of [0.4, 2, 5, 20, 36.5]) {
+    const f = fadesFor(s, 36.5);
+    assert.ok(0 < f.full && f.full <= f.from && f.from < f.gone && f.gone === s, String(s));
+  }
+});
+
+/* --- files --------------------------------------------------------------------------- */
+
+test("a song is known by what is in it, and by nothing else", () => {
+  const kind = (b: Uint8Array) => { const h = sniffMusic(b); return h && [h.type, h.seconds === null ? null : Math.round(h.seconds)]; };
+  assert.deepEqual(kind(sound("tagged.mp3")), ["audio/mpeg", 6]);
+  assert.deepEqual(kind(sound("long.mp3")), ["audio/mpeg", 95]);
+  assert.deepEqual(kind(sound("tagged.m4a")), ["audio/mp4", 6]);
+  assert.deepEqual(kind(sound("vorbis.ogg")), ["audio/ogg", 4]);
+  assert.equal(kind(sound("whole.mp4"))?.[0], "audio/mp4");
+  assert.equal(sniffMusic(sound("film.mp4")), null, "a film is not a song");
+  assert.equal(sniffMusic(sound("film.webm")), null);
+  for (const junk of ["", "hello", "<html><script>", "ID3", "ID3\x03\0\0\0\0\0\x20", "\xff\xfb\x90\x00"]) {
+    assert.equal(sniffMusic(new Uint8Array(Buffer.from(junk, "latin1"))), null, JSON.stringify(junk));
+  }
+  assert.equal(sniffMusic(new Uint8Array(4000).fill(255)), null);
+});
+
+test("what is written in a file is shown to its owner and left out of what is sent", () => {
+  for (const [name, type] of [["tagged.mp3", "audio/mpeg"], ["tagged.m4a", "audio/mp4"]] as const) {
+    const whole = sound(name);
+    const { title, artist, art } = readTags(whole, type);
+    assert.deepEqual([title, artist, art?.type], ["Evening Walk", "The Testers", "image/png"], name);
+    assert.ok(has(whole, "buyer@example.com"));
+    const bare = withoutTags(whole, type);
+    for (const w of ["buyer@example.com", "Evening Walk", "The Testers", "PNG"]) assert.ok(!has(bare, w), `${name} still says ${w}`);
+    assert.deepEqual(readTags(bare, type), { title: "", artist: "", art: null });
+    assert.deepEqual(sniffMusic(bare)?.type, type);
+    assert.ok(Math.abs(sniffMusic(bare)!.seconds! - sniffMusic(whole)!.seconds!) < 0.1, "and it is as long as it was");
+  }
+  // Cut short anywhere, it is read as far as it goes and no further.
+  const mp3 = sound("tagged.mp3"), m4a = sound("tagged.m4a");
+  for (let cut = 0; cut < 400; cut += 7) {
+    assert.doesNotThrow(() => (readTags(mp3.slice(0, cut), "audio/mpeg"), withoutTags(mp3.slice(0, cut), "audio/mpeg")));
+    assert.doesNotThrow(() => (readTags(m4a.slice(0, cut), "audio/mp4"), withoutTags(m4a.slice(0, cut), "audio/mp4")));
+  }
+});
+
+/* --- sending one ------------------------------------------------------------------------ */
+
+test("one of the site's own is kept by name alone", async () => {
+  const { token } = await send({ music: { track: "first-rain" } });
+  assert.deepEqual(recordOf(token).music, { kind: "track", id: "first-rain" });
+  assert.deepEqual(bucket.keys("music/"), []);
+  assert.deepEqual(bucket.keys("capsule/"), [], "and there is nothing to come back for");
+  assert.equal((await music(token)).status, 404, "it is not behind the gift's door, being behind none");
+});
+
+test("a film's song cannot be sent while there is no leave to play it", async () => {
+  await refused({ music: { track: "tum-hi-ho" } }, 409, /cannot be played/);
+  for (const track of ["nothing", "", 7, null, "__proto__", "constructor"]) await refused({ music: { track } }, 400, /not one we know/);
+  await refused({ music: "not json" }, 400, /not one we know/);
+  assert.equal((await sample("tum-hi-ho")).status, 404);
+  assert.deepEqual(await (await shelf()).json(), { licensed: {} });
+});
+
+test("a file is kept privately, bare, where the rule for ordinary gifts does not reach", async () => {
+  const { token } = await send({ music: { ...MINE, title: " Evening\u202e\n  Walk " }, song: file("tagged.mp3") });
+  const [key] = bucket.keys("music/gift/");
+  assert.match(key, /^music\/gift\/[0-9a-f]{40}$/);
+  const kept = bucket.kept.get(key)!.bytes;
+  assert.ok(!has(kept, "buyer@example.com"));
+  const { kind, type, seconds, title } = recordOf(token).music;
+  assert.deepEqual([kind, type, Math.round(seconds), title], ["own", "audio/mpeg", 6, "Evening Walk"]);
+
+  const all = await music(token);
+  assert.equal(all.status, 200);
+  assert.equal(all.headers.get("content-type"), "audio/mpeg");
+  assert.equal(all.headers.get("x-content-type-options"), "nosniff");
+  assert.match(all.headers.get("cache-control")!, /no-store/);
+  assert.deepEqual(Buffer.from(await all.arrayBuffer()), Buffer.from(kept));
+  const some = await music(token, { range: "bytes=0-1" });
+  assert.equal(some.status, 206);
+  assert.equal(some.headers.get("content-range"), `bytes 0-1/${kept.length}`);
+  assert.equal((await music(token, { range: "bytes=99999999-" })).status, 416);
+});
+
+test("what is not a song, is too much of one, or is nobody's to share, is refused", async () => {
+  await refused({ music: { title: "x" }, song: file("tagged.mp3") }, 400, /yours to share/);
+  await refused({ music: { title: "x", mine: "true" }, song: file("tagged.mp3") }, 400, /yours to share/);
+  await refused({ song: file("tagged.mp3") }, 400, /yours to share/);
+  await refused({ music: MINE, song: new Blob([]) }, 400, /empty/);
+  await refused({ music: MINE, song: "words" }, 400, /empty/);
+  await refused({ music: MINE, song: file("film.mp4") }, 415, /not one that can be played/);
+  await refused({ music: MINE, song: new Blob(["<script>alert(1)</script>"], { type: "audio/mpeg" }) }, 415, /not one/);
+  await refused({ music: MINE, song: file("long.mp3") }, 413, /90 seconds/);
+  await refused({ music: MINE, song: new Blob([new Uint8Array(MUSIC.bytes + 1)]) }, 413, /too large/);
+});
+
+test("if anything fails on the way in, no song is left behind", async () => {
+  bucket.breakOn((method, key) => method === "PUT" && key.startsWith("g/"));
+  await assert.rejects(post({ music: MINE, song: file("tagged.mp3") }));
+  bucket.breakOn();
+  assert.deepEqual([...bucket.kept.keys()].filter((k) => !k.startsWith("capsule/due/")), []);
+});
+
+/* --- the same door as everything else ------------------------------------------------------ */
+
+test("a song is behind the passcode, the day, the end and the withdrawal", async () => {
+  const song = { music: MINE, song: file("tagged.m4a") };
+  const locked = await send({ ...song, passcode: "petal" });
+  // It gets as far as asking for the cookie, and there is none to be had here.
+  // What a browser is told is in the browser tests.
+  await assert.rejects(music(locked.token), /cookies/);
+
+  const day = new Date(now + 2 * DAY).toISOString().slice(0, 10);
+  const sealed = await send({ ...song, capsule: { date: day, time: "12:00", zone: "UTC" } });
+  assert.equal((await music(sealed.token)).status, 423);
+
+  const mine = await send(song);
+  assert.equal((await music(mine.token)).status, 200);
+  const { key } = recordOf(mine.token).music;
+  assert.equal((await withdraw(mine.token, mine.manageKey)).status, 200);
+  assert.equal((await music(mine.token)).status, 404);
+  assert.ok(!bucket.kept.has(key), "and the file is gone at once");
+  assert.equal(recordOf(mine.token).music.title, "");
+
+  const short = await send(song);
+  later(21 * MINUTE);
+  assert.equal((await music(short.token)).status, 410);
+  later(2 * DAY + 3 * 60 * MINUTE);
+  assert.equal((await music(sealed.token)).status, 200, "and on its day it plays");
+  assert.equal((await music("x".repeat(32))).status, 404);
+});
+
+test("a song that came with an ordinary gift is cleared away once the gift has closed", async () => {
+  put("music/library.json", {});
+  put("music/library/kesariya", sound("tagged.mp3"));
+  const { token } = await send({ music: MINE, song: file("tagged.mp3") });
+  const plain = await send({ music: { track: "first-rain" } });
+  assert.equal(bucket.keys("capsule/due/").length, 1, "one slip, for the one with a file");
+  assert.deepEqual(await tidy(now), { looked: 0, cleared: 0, kept: 0, failed: 0 }, "not before its day is over");
+  later(DAY);
+  assert.deepEqual(await tidy(now), { looked: 1, cleared: 1, kept: 0, failed: 0 });
+  assert.deepEqual(bucket.keys("music/gift/"), []);
+  assert.deepEqual(bucket.keys("capsule/due/"), []);
+  assert.ok(!bucket.kept.has(`g/${token}.json`));
+  assert.ok(bucket.kept.has(`g/${plain.token}.json`), "others are left to the rule");
+  // Named on a slip or not, the library is never cleared.
+  put(`capsule/due/${new Date(now - 2 * DAY).toISOString().slice(0, 10)}/${"A".repeat(32)}.json`, { files: ["music/library/kesariya", "music/library.json"] });
+  await tidy(now);
+  assert.equal(bucket.keys("music/").length, 2);
+});
+
+test("a gift from before there were songs has none, and one spoiled has none", async () => {
+  const { token } = await send({ music: { track: "first-rain" } });
+  const { readGift } = await import("@/lib/gift/store");
+  const old = recordOf(token);
+  for (const music of [undefined, 7, { kind: "track", id: "gone" }, { kind: "own" }, { kind: "own", key: "p/x", type: "text/html" }]) {
+    put(`g/${token}.json`, { ...old, version: 3, music });
+    assert.equal((await readGift(token))?.music, null, JSON.stringify(music));
+  }
+});
+
+/* --- where there is leave ------------------------------------------------------------------- */
+
+const LEAVE = { type: "audio/mpeg", seconds: 6, holder: "Test Records", reference: "T-1", sync: false };
+
+test("with leave a film's song plays, and the page is not told what was agreed", async () => {
+  put("music/library.json", { kesariya: { ...LEAVE, cover: "/music/covers/kesariya.webp" }, "tum-hi-ho": { ...LEAVE, sync: true, cover: "https://elsewhere.example/a.jpg" } });
+  put("music/library/kesariya", sound("tagged.mp3"));
+  const said = await (await shelf()).text();
+  assert.deepEqual(JSON.parse(said), { licensed: {
+    kesariya: { seconds: 6, sync: false, cover: "/music/covers/kesariya.webp" },
+    "tum-hi-ho": { seconds: 6, sync: true },
+  } });
+  assert.equal((await sample("kesariya", { range: "bytes=0-9" })).status, 206);
+  assert.equal((await sample("tum-hi-ho")).status, 404, "agreed, and not there yet");
+  const standing = standingOf(entryOf("kesariya")!, JSON.parse(said).licensed);
+  assert.ok(standing.can === "play" && standing.whose === "licensed" && !standing.sync);
+  const { token } = await send({ music: { track: "kesariya" } });
+  assert.equal((await music(token)).status, 200);
+});
+
+test("leave that has ended has ended everywhere, in gifts already sent too", async () => {
+  put("music/library.json", { kesariya: { ...LEAVE, until: new Date(now + 5 * MINUTE).toISOString() } });
+  put("music/library/kesariya", sound("tagged.mp3"));
+  const { token } = await send({ music: { track: "kesariya" } });
+  assert.equal((await music(token)).status, 200);
+  later(5 * MINUTE);
+  assert.equal((await music(token)).status, 404);
+  assert.equal((await sample("kesariya")).status, 404);
+  assert.deepEqual(await (await shelf()).json(), { licensed: {} });
+  await refused({ music: { track: "kesariya" } }, 409, /cannot be played/);
+});
+
+test("an agreement that does not say enough is no agreement", async () => {
+  const { readLicence } = library;
+  assert.ok(readLicence(LEAVE));
+  for (const change of [{ holder: "" }, { reference: undefined }, { type: "text/html" }, { seconds: 0 }, { seconds: "6" }, { until: "soon" }, { until: null }, { until: 5 }]) {
+    assert.equal(readLicence({ ...LEAVE, ...change }), null, JSON.stringify(change));
+  }
+  assert.equal(readLicence({ ...LEAVE, sync: "yes" })?.sync, false);
+  put("music/library.json", { "first-rain": LEAVE, nothing: LEAVE, __proto__: LEAVE });
+  assert.deepEqual(await (await shelf()).json(), { licensed: {} });
+  later(MINUTE);
+  put("music/library.json", new TextEncoder().encode("{ not json"));
+  assert.deepEqual(await (await shelf()).json(), { licensed: {} });
+});

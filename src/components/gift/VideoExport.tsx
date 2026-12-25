@@ -24,6 +24,7 @@ import type { FilmOptions } from "@/lib/video/film";
 import type { DecodedPhoto } from "@/lib/image-processing/decode";
 import type { CropTransform } from "@/lib/image-processing/sampler";
 import type { FramingId } from "@/lib/framing";
+import type { Song } from "@/lib/music/song";
 import type { StyleMode } from "@/lib/typography-engine/types";
 
 /*
@@ -59,6 +60,7 @@ export function VideoExport({
   colour,
   title,
   signature,
+  song,
 }: {
   photo: DecodedPhoto | null;
   crop: CropTransform;
@@ -66,7 +68,11 @@ export function VideoExport({
   colour: StyleMode;
   title: string;
   signature: string;
+  /** The gift's song. Whether it may be in the film is a question of its own. */
+  song: Song | null;
 }) {
+  const [wanted, setWanted] = useState(true);
+  const score = song?.sync && wanted ? song.track.src : null;
   const format = useSyncExternalStore(FORMAT.subscribe, FORMAT.client, FORMAT.server);
   const [stage, setStage] = useState<Stage | null>(null);
   const [done, setDone] = useState(0);
@@ -88,7 +94,7 @@ export function VideoExport({
       setStage(s);
       // Whole percents: the bar should not redraw the page thirty times a second.
       setDone(Math.round(f * 100) / 100);
-    });
+    }, score);
     handle.current = run;
 
     try {
@@ -102,7 +108,7 @@ export function VideoExport({
       handle.current = null;
       setStage(null);
     }
-  }, [photo, crop, framing, colour, title, signature]);
+  }, [photo, crop, framing, colour, title, signature, score]);
 
   const busy = stage !== null;
 
@@ -162,6 +168,17 @@ export function VideoExport({
           {failed ? (
             <p className="film-stage film-bad" role="alert">
               {failed}
+            </p>
+          ) : null}
+          {song?.sync ? (
+            <label className="wrap-check film-song">
+              <input type="checkbox" checked={wanted} onChange={(e) => setWanted(e.target.checked)} />
+              <span>Include the soundtrack, &ldquo;{song.track.title}&rdquo;</span>
+            </label>
+          ) : song ? (
+            <p className="wrap-note">
+              The video will be silent. &ldquo;{song.track.title}&rdquo; plays in the gift, but putting a song in a
+              video needs a separate licence that we {song.from === "device" ? "cannot confirm for your own files" : "do not have for it"}.
             </p>
           ) : null}
           <Button

@@ -21,6 +21,7 @@ import type { CropTransform } from "@/lib/image-processing/sampler";
 import type { FramingId } from "@/lib/framing";
 import type { Reveal, VoiceCard } from "@/lib/gift/extras";
 import type { GiftConfig } from "@/lib/gift/types";
+import type { Soundtrack } from "@/lib/music/song";
 import type { StyleMode } from "@/lib/typography-engine/types";
 
 const Atmosphere = dynamic(() => import("@/components/atmosphere/Atmosphere"), {
@@ -35,6 +36,7 @@ export function HostedGift({
   crop,
   reveal,
   voice,
+  music,
 }: {
   token: string;
   gift: GiftConfig;
@@ -44,6 +46,7 @@ export function HostedGift({
   /** There is a hidden message, found this way. What it says is not here. */
   reveal: Reveal | null;
   voice: Omit<VoiceCard, "src"> | null;
+  music: Soundtrack | null;
 }) {
   const at = `/api/gift/${encodeURIComponent(token)}`;
   const secret = useMemo(() => reveal && { reveal, load: () => fetchSecret(`${at}/secret`) }, [reveal, at]);
@@ -131,6 +134,7 @@ export function HostedGift({
         description="A photograph redrawn entirely out of the words “I love you” in many languages."
         secret={secret}
         voice={card}
+        music={music}
       />
     </div>
   );

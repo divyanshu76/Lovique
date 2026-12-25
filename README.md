@@ -16,11 +16,11 @@ npm install; if ($?) { npm run dev }
 Then open http://localhost:3000. The checks are `npm run lint`, `npm run typecheck` and
 `npm test`; the tests need nothing installed beyond Node 24.
 
-Four more drive the built site in an installed Chrome, with a stand-in for the bucket and a
+Five more drive the built site in an installed Chrome, with a stand-in for the bucket and a
 clock the test can turn: after `npm run build`, `npm run test:share` gives, opens, reopens
 and outlives a gift, `npm run test:letter` has its photograph arrive late, `npm run test:extras` hides, records and seals things and then
 finds, hears and waits for them, `npm run test:finish` tries the calendar, the clock, the growing
-fields and the header at ten widths, and `npm run test:film` makes real films and compares them frame by
+fields and the header at ten widths, `npm run test:music` chooses songs and hears them, and `npm run test:film` makes real films and compares them frame by
 frame with the page (it needs `ffmpeg`, and takes a few minutes).
 
 ---
@@ -291,7 +291,7 @@ ended, which includes any made before gifts had to end.
 
 ### What can be tucked in with it
 
-Three things, all of them only in the hosted link, because the other one has nobody behind it
+Four things, all of them only in the hosted link, because the other one has nobody behind it
 to keep a secret, hold a recording or say what time it is.
 
 **A hidden message**, over the portrait, found by scratching, by holding a blossom or by
@@ -306,6 +306,11 @@ decides what the file is by reading it, not by what it is called, takes its leng
 inside it, and refuses anything with a picture track. It is 2.5 MB at most, and not more,
 because Vercel refuses any request over 4.5 MB and the photograph is in the same one. It
 never plays by itself.
+
+**A song**, on a record player, that begins as the letter opens. That is a press, so most
+browsers allow it; one that does not is asked once, and a card waits to be pressed instead. A
+voice stops the song, and the song does not come back by itself. More under
+[The songs](#the-songs).
 
 **A day to wait for.** The sender chooses a date, a time and a place; the server works out
 which moment that is, daylight saving included, and stores it in UTC with the name of the
@@ -331,8 +336,10 @@ Where a gift is in its life is worked out on every request and never stored:
 | --- | --- | --- |
 | the photograph | `p/<random>` in a private bucket | nobody directly; only through a route that re-checks the token, the expiry and the passcode on every request |
 | the voice | `p/voice/<random>` | the same |
+| a song from the sender's device | `music/gift/<random>` | the same. What was written inside the file, which can include a buyer's name, is left out |
+| a film's song there is leave to play | `music/library/<id>`, with the agreement in `music/library.json` | anyone, while the agreement lasts. The agreement itself, nobody |
 | the record | `g/<token>.json` | nobody directly; hashes only, never a passcode or a manage key. The letter and the hidden message are in it as they were written |
-| all three, if it is sealed | `capsule/photo`, `capsule/voice`, `capsule/gift` | the same, and not before the day |
+| photograph, voice and record, if it is sealed | `capsule/photo`, `capsule/voice`, `capsule/gift` | the same, and not before the day |
 | what to look at, and when | `capsule/due/<day>/<token>.json` | nobody |
 | wrong passcodes for a sealed gift, as a count | `capsule/tries/<token>/<day>/` | nobody. Twenty a day and 200 in all, whichever server is asked |
 | the social card | generated per request | anyone with the link, and only if the sender ticked the box — never the photograph |
@@ -368,9 +375,9 @@ behaves like the old app, not like a broken new one.
 Add two lifecycle rules on the bucket, one for the prefix `p/` and one for `g/`, that delete
 objects after one day: the shortest R2 has, and seventy times longer than an ordinary gift is
 open. **Never make a rule for the whole bucket.** It would delete sealed gifts, under
-`capsule/`, long before their day.
+`capsule/`, long before their day, and every song, under `music/`.
 
-Those are cleared by [`tidy.ts`](src/lib/gift/tidy.ts) instead, once a day, through
+Sealed gifts, and the songs that came with any gift, are cleared by [`tidy.ts`](src/lib/gift/tidy.ts) instead, once a day, through
 `/api/tidy` and the schedule in `vercel.json`. On another host, have something fetch that
 address daily. It opens and closes nothing: if it never ran, every capsule would still open
 and close on time, and only the bytes would stay. Everything it does can be done twice, and
@@ -378,6 +385,36 @@ what fails is found again the next day. Set `CRON_SECRET` and only the scheduler
 
 A sealed gift needs the bucket's key to be working on its day. If the key you made has an end
 date, renew it before then.
+
+### The songs
+
+There are three kinds, and the catalogue is [`catalogue.ts`](src/lib/music/catalogue.ts).
+
+**Three of the site's own**, in `public/music`. They were composed for it, in code:
+`production/music/originals.py` is the score and the instruments, and makes the files again.
+They may be played, and may be put in the video.
+
+**Twenty from films, by name only.** Those recordings belong to their labels. The site has no
+copy of them, links to none, and says on each one that it cannot be played. The pictures on them
+were drawn here and are not the films' artwork. If you are given leave to use one:
+
+1. Put the recording in the bucket at `music/library/<id>`, with the id from the catalogue.
+2. Say what was agreed in `music/library.json`, beside it:
+
+```json
+{ "kesariya": { "type": "audio/mpeg", "seconds": 84, "holder": "who gave leave",
+                "reference": "which agreement", "until": "2028-01-01", "sync": false } }
+```
+
+It can be chosen within half a minute, and nothing needs deploying. When `until` has passed it stops, in
+gifts already sent too. `sync` is leave to set pictures to it, for the words and tune **and** the
+recording; without it the song is never offered for the video. An entry with no `holder` or
+`reference` counts for nothing. The site cannot tell whether what you write there is so.
+
+**One from the sender's device**: MP3, M4A, Ogg or WebM, up to 90 seconds and 2.5 MB. It is
+opened and played on the device, and sent only with the gift, once the sender has said that it is
+theirs to share. That is their word and not a licence, so it is never put in the video. Not every
+phone plays Ogg and WebM, and the sender is told so.
 
 ### What this deliberately is not
 
@@ -628,6 +665,7 @@ src/
     envelope/                 envelope, wax seal, letter
     gift/                     the editor, the opening, the hosted page
     extras/                   the hidden message, the voice, the day; both sides of each
+    music/                    the record player, the shelf, the song in a gift
   hooks/usePortrait.ts        gives a component the scene
   lib/
     render/                   the one frame loop, the governor, yielding
@@ -649,9 +687,12 @@ src/
     envelope/wax.ts           presses a seal
     gift/                     links, records, limits, upload, access, capsules, clearing out
     reveal/                   the clay that is scratched away
+    audio/                    one thing heard at a time
     voice/                    recorder and player
-    video/                    cut, film, recorder
+    music/                    catalogue, licences, files from a device, the arm's geometry
+    video/                    cut, film, recorder, the song under it
 scripts/fetch-fonts.mjs       builds the self-hosted subsets in public/fonts
+production/music/             writes the three songs in public/music
 tools/bake-*.mjs              makes public/atlas, public/envelope, public/branch
-tests/                        npm test; browser/ has test:share, test:letter, test:extras, test:finish and test:film
+tests/                        npm test; browser/ has test:share, test:letter, test:extras, test:finish, test:music and test:film
 ```

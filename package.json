@@ -13,7 +13,8 @@
     "test:extras": "node --test tests/browser/extras.sender.test.mjs tests/browser/extras.open.test.mjs",
     "test:finish": "node --test tests/browser/finish.test.mjs",
     "test:share": "node --test tests/browser/share.test.mjs",
-    "test:film": "node --test tests/browser/film.test.mjs"
+    "test:music": "node --test tests/browser/music.sender.test.mjs tests/browser/music.open.test.mjs",
+    "test:film": "node --test --test-concurrency=1 tests/browser/film.test.mjs tests/browser/film.song.test.mjs"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1197.0",

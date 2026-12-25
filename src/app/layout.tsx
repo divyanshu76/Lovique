@@ -3,6 +3,7 @@ import "./globals.css";
 import atlas from "@/lib/typography-engine/atlas-words.json";
 import "./envelope.css";
 import "./extras.css";
+import "./music.css";
 
 export const metadata: Metadata = {
   title: "LOVIQUE — every pixel holds a little love",

@@ -23,6 +23,7 @@ import { giftLink } from "@/lib/gift/share";
 import { VideoExport } from "@/components/gift/VideoExport";
 import { CapsuleIcon, Extra, SecretIcon, VoiceIcon } from "@/components/extras/Extra";
 import { SecretEditor } from "@/components/extras/SecretEditor";
+import { OnTheLabel, SongChoice, SongIcon } from "@/components/music/SongChoice";
 import { VoiceLetter } from "@/components/extras/VoiceLetter";
 import { CapsuleSettings, hereZone } from "@/components/extras/CapsuleSettings";
 import type { Extras } from "@/lib/gift/extras";
@@ -255,6 +256,7 @@ export function GiftCreator({
   const minutes = terms && terms.minutes;
   const [sealing, setSealing] = useState(false);
   const [sending, setSending] = useState(false);
+  const [gone, setGone] = useState(0);
   const [trouble, setTrouble] = useState<string | null>(null);
   const [passcode, setPasscode] = useState("");
   const [social, setSocial] = useState(false);
@@ -284,7 +286,8 @@ export function GiftCreator({
     return () => window.clearTimeout(id);
   }, [sent, onSent]);
 
-  const { secret, voice, capsule } = extras;
+  const { secret, voice, music, capsule } = extras;
+  const tune = music.on ? music.song : null;
   const opening = capsule.on ? momentOf(capsule.date, capsule.time, capsule.zone) : null;
 
   /** A day cannot be changed afterwards, so it is read back before it is kept. */
@@ -303,10 +306,11 @@ export function GiftCreator({
     const why = unready(extras, terms?.maxDays ?? 0);
     if (why) return setTrouble(why);
     setSending(true);
+    setGone(0);
     setTrouble(null);
     setKeyCopied(null);
     try {
-      onSent(await hostGift({ photo, gift, crop, framing, colour, passcode, social, extras }));
+      onSent(await hostGift({ photo, gift, crop, framing, colour, passcode, social, extras }, (part) => setGone(Math.round(part * 100))));
     } catch (err) {
       setTrouble(err instanceof Error ? err.message : "The gift could not be sent.");
     } finally {
@@ -350,8 +354,8 @@ export function GiftCreator({
         This link never sends what you wrote to a server, this one included, so
         it does not expire and it cannot carry your photograph: whoever opens it
         reads the letter and is told that the picture was not sent.
-        {secret.on || voice.on || capsule.on
-          ? " The hidden message, your voice and the waiting stay behind too."
+        {secret.on || voice.on || music.on || capsule.on
+          ? " The hidden message, your voice, the song and the waiting stay behind too."
           : ""}
         {minutes === 0
           ? " Links that bring the picture are not switched on for this site yet."
@@ -494,6 +498,15 @@ export function GiftCreator({
               <VoiceLetter value={voice.recording} onChange={(recording) => onExtras({ ...extras, voice: { ...voice, recording } })} />
             </Extra>
             <Extra
+              icon={<SongIcon />}
+              title="A Song for the Two of You"
+              text="Let a melody begin as they open your letter."
+              on={music.on}
+              onToggle={(on) => onExtras({ ...extras, music: { ...music, on } })}
+            >
+              <SongChoice value={music} onChange={(next) => onExtras({ ...extras, music: next })} />
+            </Extra>
+            <Extra
               icon={<CapsuleIcon />}
               title="Save This Moment for Later"
               text="Some surprises are worth waiting for."
@@ -519,6 +532,7 @@ export function GiftCreator({
 
       <div className="wrap-preview">
         <Envelope gift={gift} />
+        {tune ? <OnTheLabel track={tune.track} note="Plays as your letter opens" /> : null}
 
         <Button variant="primary" onClick={onPreview} className="w-full">
           Open it yourself
@@ -647,7 +661,7 @@ export function GiftCreator({
                     disabled={sending || !photo}
                     className="w-full"
                   >
-                    {sending ? "Sending…" : capsule.on ? "Seal it until its day" : "Send the picture and make a link"}
+                    {sending ? (gone > 0 && gone < 100 ? `Sending… ${gone}%` : "Sending…") : capsule.on ? "Seal it until its day" : "Send the picture and make a link"}
                   </Button>
                 )}
                 {!photo ? (
@@ -670,6 +684,7 @@ export function GiftCreator({
           colour={colour}
           title={gift.portraitTitle}
           signature={gift.sender}
+          song={tune}
         />
 
         {minutes ? <div className="wrap-host">{wordsOnly}</div> : null}

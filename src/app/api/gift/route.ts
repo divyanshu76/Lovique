@@ -12,12 +12,16 @@
 import { NextResponse } from "next/server";
 import { storageReady, putObject } from "@/lib/storage/r2";
 import { RECORD_VERSION, newCapsuleToken, newToken, hashManageKey, hashPasscode, type GiftRecord } from "@/lib/gift/record";
-import { newFileKey, removeFiles, writeGift } from "@/lib/gift/store";
-import { sniffAudio } from "@/lib/gift/audio";
+import { newFileKey, newSongKey, removeFiles, songTitle, writeGift } from "@/lib/gift/store";
+import { sniffAudio, sniffMusic } from "@/lib/gift/audio";
 import { capsuleMaxDays, capsuleOpenDays, readCapsule } from "@/lib/gift/capsule";
 import { VOICE, readPeaks, readSecret } from "@/lib/gift/extras";
 import { lookAgain, tomorrow } from "@/lib/gift/tidy";
 import { sanitiseGift } from "@/lib/gift/types";
+import { entryOf, standingOf } from "@/lib/music/catalogue";
+import { licences } from "@/lib/music/library";
+import { MUSIC } from "@/lib/music/song";
+import { withoutTags } from "@/lib/music/tags";
 import {
   allow,
   boundedForm,
@@ -36,8 +40,8 @@ import { giftLifetimeMinutes } from "@/lib/gift/lifetime";
 
 export const runtime = "nodejs";
 
-/** The photograph, a voice and the wrapping, with room to spare and no more. */
-const MAX_BODY_BYTES = MAX_PHOTO_BYTES + VOICE.bytes + 256 * 1024;
+/** The photograph, a voice, a song and the wrapping, with room to spare and no more. */
+const MAX_BODY_BYTES = MAX_PHOTO_BYTES + VOICE.bytes + MUSIC.bytes + 256 * 1024;
 /** Longer than any gift anyone writes, shorter than anything worth parsing. */
 const MAX_JSON_CHARS = 8_000;
 
@@ -85,7 +89,7 @@ export async function POST(req: Request) {
   const passcode = text(form.get("passcode"), 32);
 
   /*
-    The three extras. Unlike the choice of paper these are refused when they
+    The extras. Unlike the choice of paper these are refused when they
     are wrong, and not quietly put right: somebody whose secret was cut short,
     or whose gift opened on the wrong day, would have to find that out from
     the person they had given it to.
@@ -126,6 +130,14 @@ export async function POST(req: Request) {
     };
   }
 
+  let music: GiftRecord["music"] = null;
+  let song: { key: string; bytes: Uint8Array; type: string } | null = null;
+  if (form.has("music") || form.has("song")) {
+    const said = await readSong(json(form.get("music")), form.get("song"));
+    if (said instanceof NextResponse) return said;
+    ({ music, song } = said);
+  }
+
   // One reading of one clock, so that no two dates can disagree. Nothing the
   // sender's browser says about the time is consulted.
   const made = Date.now();
@@ -141,7 +153,7 @@ export async function POST(req: Request) {
   const manageKey = randomBytes(24).toString("base64url");
   const photoKey = newFileKey("photo", capsule !== null);
   const voiceKey = voice && newFileKey("voice", capsule !== null);
-  const files = [photoKey, voiceKey].filter((k): k is string => k !== null);
+  const files = [photoKey, voiceKey, song?.key ?? null].filter((k): k is string => k !== null);
 
   // Charged last, for a real photograph about to be stored, so that junk
   // requests cannot use up what everybody shares.
@@ -156,11 +168,14 @@ export async function POST(req: Request) {
     // Before the files it names, so there is no moment when they could be left
     // behind with nothing to say that they are there.
     if (capsule) await lookAgain(token, tomorrow(made), files);
-    // Both are waited for even if one fails: a file still on its way when the
-    // other is given up on would arrive after everything had been deleted.
+    // An ordinary gift's song is the one thing in it that no rule clears away.
+    else if (song) await lookAgain(token, closes, [song.key]);
+    // All are waited for even if one fails: a file still on its way when the
+    // others are given up on would arrive after everything had been deleted.
     const stored = await Promise.allSettled([
       putObject(photoKey, bytes, type),
       voice && voiceKey ? putObject(voiceKey, voice.bytes, voice.kept.type) : null,
+      song ? putObject(song.key, song.bytes, song.type) : null,
     ]);
     for (const s of stored) if (s.status === "rejected") throw s.reason;
     // Last. Until this is written there is no gift, only files.
@@ -186,6 +201,7 @@ export async function POST(req: Request) {
       gift,
       secret,
       voice: voice && voiceKey ? { key: voiceKey, ...voice.kept } : null,
+      music,
       capsule,
     });
   } catch (err) {
@@ -201,6 +217,37 @@ export async function POST(req: Request) {
     { token, manageKey, lasts: closes - made, opensAt: capsule?.opensAt ?? null },
     { status: 201 },
   );
+}
+
+/**
+ * The song: one from the catalogue that can really be played, or a file.
+ *
+ * What the browser found out about the file is not taken on trust. It is opened
+ * again here, and whatever was written inside it is left out of what is kept.
+ */
+async function readSong(raw: unknown, file: FormDataEntryValue | null) {
+  const no = (error: string, status: number) => NextResponse.json({ error }, { status });
+  const said = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
+  if (file === null) {
+    const entry = entryOf(said.track);
+    if (!entry) return no("That song is not one we know.", 400);
+    if (standingOf(entry, entry.film ? await licences() : {}).can !== "play") return no("That song cannot be played here yet. Choose another.", 409);
+    return { music: { kind: "track" as const, id: entry.id }, song: null };
+  }
+  if (!(file instanceof Blob) || file.size === 0) return no("The song is empty.", 400);
+  if (file.size > MUSIC.bytes) return no("That song is too large.", 413);
+  if (said.mine !== true) return no("Say that the song is yours to share, or choose another.", 400);
+  const whole = new Uint8Array(await file.arrayBuffer());
+  const heard = sniffMusic(whole);
+  if (!heard) return no("That song is not one that can be played.", 415);
+  const seconds = heard.seconds ?? Number(said.seconds);
+  if (!(seconds > 0)) return no("The song is empty.", 400);
+  if (seconds > MUSIC.seconds + 2) return no(`A song can be ${MUSIC.seconds} seconds at most.`, 413);
+  const song = { key: newSongKey(), bytes: withoutTags(whole, heard.type), type: heard.type };
+  return {
+    music: { kind: "own" as const, key: song.key, type: heard.type, seconds: Math.min(MUSIC.seconds, seconds), title: songTitle(said.title) },
+    song,
+  };
 }
 
 /**

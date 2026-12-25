@@ -79,3 +79,57 @@ export async function rub(page, box, how, { rows = 7, from = 0.12, to = 0.8, sto
     if (how === "mouse") await page.mouse.up();
   }
 }
+
+/** Runs before the page: keeps count of what is playing and of what is held in memory. */
+export function listening() {
+  const all = [], Real = window.Audio;
+  window.Audio = function (...a) { const x = new Real(...a); all.push(x); return x; };
+  const held = new Set(), make = URL.createObjectURL.bind(URL), drop = URL.revokeObjectURL.bind(URL);
+  URL.createObjectURL = (x) => { const u = make(x); if (/^audio|^image\/png/.test(x.type)) held.add(u); return u; };
+  URL.revokeObjectURL = (u) => (held.delete(u), drop(u));
+  window.__heard = {
+    playing: () => all.filter((a) => !a.paused && !a.ended).map((a) => new URL(a.src).pathname),
+    held: () => held.size,
+    now: () => all.find((a) => !a.paused),
+  };
+}
+export const playing = (page) => page.evaluate(() => window.__heard.playing());
+/** Whatever on the player is on top of something else, or too small for a thumb. */
+export const crowded = (page) =>
+  page.evaluate(() => {
+    const all = [...document.querySelectorAll(".tt-key, .tt-power .switch, .tt-power > span, .tt-slider, .tt-time, .songs-acts > *, .melody-acts > *")].map((e) => {
+      const r = document.createRange();
+      r.selectNodeContents(e); // the words themselves, which may be wider than their box
+      const a = e.getBoundingClientRect(), b = e.matches("span") ? r.getBoundingClientRect() : a;
+      return [e.getAttribute("aria-label") ?? e.textContent, { left: Math.min(a.left, b.left), right: Math.max(a.right, b.right), top: a.top, bottom: a.bottom, width: a.width }, e.matches("button")];
+    });
+    const out = [];
+    const body = document.querySelector(".tt")?.getBoundingClientRect();
+    for (const k of document.querySelectorAll(".tt-key")) { const r = k.getBoundingClientRect(); if (r.left < body.left || r.right > body.right) out.push(`${k.ariaLabel} sticks out`); }
+    all.forEach(([n, a, press], i) => {
+      if (press && a.width < 40) out.push(`${n} is small`);
+      for (const [m, b] of all.slice(i + 1)) if (a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1) out.push(`${n} is on ${m}`);
+    });
+    return out;
+  });
+/** Three at a time: more than that and the pictures on them come late. */
+export async function byThrees(all, fn) {
+  for (let i = 0; i < all.length; i += 3) await Promise.all(all.slice(i, i + 3).map((x) => fn(...x)));
+}
+export const WIDTHS = [[320, 568], [360, 740], [375, 667], [390, 844], [414, 896], [768, 1024], [1024, 768], [1280, 900], [1440, 900]];
+/** The record player as it stands: where the needle is, on a deck of 400 by 300. */
+export const deck = (page) =>
+  page.evaluate(() => {
+    const box = (s) => document.querySelector(`.tt ${s}`).getBoundingClientRect();
+    const d = box(".tt-deck"), k = d.width / 400, v = box(".vinyl"), n = box(".tt-needle");
+    const mid = (r) => [(r.x + r.width / 2 - d.x) / k, (r.y + r.height / 2 - d.y) / k];
+    const [cx, cy] = mid(v), [nx, ny] = mid(n);
+    const m = new DOMMatrix(getComputedStyle(document.querySelector(".tt .vinyl-disc")).transform);
+    return {
+      at: document.querySelector(".tt").dataset.at,
+      arm: document.querySelector(".tt-arm").dataset.arm,
+      fromMiddle: Math.hypot(nx - cx, ny - cy), radius: v.width / k / 2, round: v.width / v.height,
+      turned: (Math.atan2(m.b, m.a) * 180) / Math.PI,
+      time: document.querySelector(".tt-time").textContent,
+    };
+  });

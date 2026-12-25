@@ -19,11 +19,15 @@
  * Everything can be done twice. The slip goes last, so work that is
  * interrupted is found again, and only files with a slip or a record that
  * names them are ever touched.
+ *
+ * An ordinary gift needs none of this, since a rule on the bucket sees to it,
+ * unless a song came with it: songs are kept where that rule does not go. Such
+ * a gift leaves a slip too, naming the song and nothing else.
  */
 import "server-only";
 import { deleteObject, getObject, listKeys, putObject } from "@/lib/storage/r2";
-import { giftState, isCapsule } from "./record";
-import { filesOf, readGift, removeFiles, removeRecord } from "./store";
+import { giftState, type GiftRecord } from "./record";
+import { filesOf, readGift, removeFiles, removeRecord, songFile } from "./store";
 import { forgetTries } from "./tries";
 
 const DUE = "capsule/due/";
@@ -45,6 +49,10 @@ export async function lookAgain(token: string, onDay: number, files: string[]): 
   await putObject(`${DUE}${dayOf(onDay)}/${token}.json`, new TextEncoder().encode(JSON.stringify({ files })), "application/json");
 }
 export const tomorrow = (now: number) => now + DAY;
+
+/** What the bucket's own rule will not clear away. */
+export const needsTidying = (record: GiftRecord) =>
+  record.capsule ? filesOf(record) : [songFile(record)].filter((k): k is string => k !== null);
 
 export interface Tidied { looked: number; cleared: number; kept: number; failed: number }
 
@@ -78,16 +86,16 @@ export async function tidy(now = Date.now()): Promise<Tidied> {
 }
 
 async function settle(slip: string, token: string, now: number): Promise<"cleared" | "kept"> {
-  const record = isCapsule(token) ? await readGift(token) : null;
+  const record = await readGift(token);
   const state = giftState(record, now);
   if (record && (state === "ok" || state === "locked")) {
-    await lookAgain(token, Date.parse(record.expiresAt), filesOf(record));
+    await lookAgain(token, Date.parse(record.expiresAt), needsTidying(record));
     await deleteObject(slip);
     return "kept";
   }
-  const files = new Set(record ? filesOf(record) : []);
+  const files = new Set(record ? needsTidying(record) : []);
   for (const key of await namedOn(slip)) files.add(key);
-  if (!(await removeFiles([...files].filter((k) => k.startsWith("capsule/"))))) throw new Error("NotAllDeleted");
+  if (!(await removeFiles([...files].filter((k) => /^(capsule|music\/gift)\//.test(k))))) throw new Error("NotAllDeleted");
   await forgetTries(token);
   await removeRecord(token);
   await deleteObject(slip);

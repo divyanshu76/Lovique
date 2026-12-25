@@ -19,14 +19,20 @@
  * does not reach, in capsule/photo, capsule/voice and capsule/gift, and is
  * cleared out by `tidy.ts` instead. A recording in an ordinary gift goes in
  * p/voice, where the rule does reach it.
+ *
+ * A song that came with a gift is in music/gift, whichever kind of gift it is.
+ * Nothing under music/ is touched by the rule, so an ordinary gift with a song
+ * of its own leaves a slip for `tidy.ts` as well.
  */
 import "server-only";
 import { deleteObject, getObject, putObject } from "@/lib/storage/r2";
 import { sanitiseGift } from "./types";
 import { RECORD_VERSION, isCapsule, newObjectKey, safeToken, type GiftRecord } from "./record";
-import { AUDIO_TYPES } from "./audio";
+import { AUDIO_TYPES, MUSIC_TYPES } from "./audio";
 import type { Capsule } from "./capsule";
-import { VOICE, readPeaks, readSecret } from "./extras";
+import { VOICE, readPeaks, readSecret, tidyText } from "./extras";
+import { entryOf } from "@/lib/music/catalogue";
+import { MUSIC } from "@/lib/music/song";
 import { validZone } from "./when";
 import { IDENTITY_CROP, type CropTransform } from "@/lib/image-processing/sampler";
 import { DEFAULT_FRAMING, type FramingId } from "@/lib/framing";
@@ -37,8 +43,9 @@ const recordKey = (token: string) => (isCapsule(token) ? `capsule/gift/${token}.
 /** Somewhere new to keep a file, on the right side of the bucket's rule. */
 export const newFileKey = (what: "photo" | "voice", sealed: boolean) =>
   newObjectKey(sealed ? `capsule/${what}` : what === "photo" ? "p" : "p/voice");
+export const newSongKey = () => newObjectKey("music/gift");
 /** The only shapes a file of ours has. Nothing else is ever deleted. */
-const FILE = /^(p|p\/voice|s|capsule\/photo|capsule\/voice)\/[0-9a-f]{40}$/;
+const FILE = /^(p|p\/voice|s|capsule\/photo|capsule\/voice|music\/gift)\/[0-9a-f]{40}$/;
 
 export async function readGift(token: string): Promise<GiftRecord | null> {
   if (!safeToken(token)) return null;
@@ -71,6 +78,7 @@ export async function readGift(token: string): Promise<GiftRecord | null> {
       gift: sanitiseGift(raw.gift),
       secret: secretOf(raw.secret),
       voice: voiceOf(raw.voice),
+      music: musicOf(raw.music),
       capsule: capsuleOf(raw.capsule, token),
     };
   } catch {
@@ -104,13 +112,16 @@ export async function revokeGift(record: GiftRecord): Promise<boolean> {
     gift: sanitiseGift({}),
     secret: null,
     voice: record.voice && { ...record.voice, peaks: [] },
+    music: record.music?.kind === "own" ? { ...record.music, title: "" } : null,
     capsule: record.capsule && { ...record.capsule, note: "" },
   });
   return removeFiles(filesOf(record));
 }
 
 export const filesOf = (record: GiftRecord): string[] =>
-  [record.photo.key, record.voice?.key, record.preview?.key].filter((k): k is string => Boolean(k));
+  [record.photo.key, record.voice?.key, songFile(record), record.preview?.key].filter((k): k is string => Boolean(k));
+
+export const songFile = (record: GiftRecord) => (record.music?.kind === "own" ? record.music.key : null);
 
 /**
  * Deletes files, and says whether all of them went. Deleting something that is
@@ -141,6 +152,23 @@ function voiceOf(raw: unknown): GiftRecord["voice"] {
   if (!key || !type) return null;
   const seconds = typeof o.seconds === "number" && Number.isFinite(o.seconds) ? o.seconds : 0;
   return { key, type, seconds: Math.min(VOICE.seconds, Math.max(0, seconds)), peaks: readPeaks(o.peaks) };
+}
+
+/** The name of a song, as it will be kept. */
+export const songTitle = (raw: unknown) =>
+  (typeof raw === "string" ? tidyText(raw.slice(0, MUSIC.title * 2)).replace(/\s+/g, " ").slice(0, MUSIC.title).trim() : "") || "Our song";
+
+function musicOf(raw: unknown): GiftRecord["music"] {
+  const o = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
+  if (o.kind === "track") {
+    const entry = entryOf(o.id);
+    return entry && { kind: "track", id: entry.id };
+  }
+  const key = str(o.key);
+  const type = MUSIC_TYPES.find((t) => t === o.type);
+  if (o.kind !== "own" || !key || !type) return null;
+  const seconds = typeof o.seconds === "number" && Number.isFinite(o.seconds) ? o.seconds : 0;
+  return { kind: "own", key, type, seconds: Math.min(MUSIC.seconds, Math.max(0, seconds)), title: songTitle(o.title) };
 }
 
 function capsuleOf(raw: unknown, token: string): Capsule | null {

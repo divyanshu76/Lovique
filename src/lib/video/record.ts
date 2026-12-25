@@ -21,6 +21,7 @@
 import { hushScenery } from "@/lib/render/pulse";
 import { Film, type FilmOptions } from "./film";
 import { FILM_FPS, FILM_FRAMES, FILM_SECONDS } from "./cut";
+import { Score } from "./score";
 
 /** Tried in order. The first the browser admits to is the one used. */
 const CODECS = [
@@ -50,6 +51,21 @@ export function pickFormat(): VideoFormat | null {
     } catch {
       // isTypeSupported throws on some older builds rather than returning
       // false. A throw is an answer: move on.
+    }
+  }
+  return null;
+}
+
+/** The same file with room in it for a song, or null if this browser cannot. */
+export function withSound(format: VideoFormat): VideoFormat | null {
+  const video = format.mime;
+  const kinds = format.ext === "mp4" ? ["mp4a.40.2", "opus"] : ["opus"];
+  for (const kind of kinds) {
+    const mime = video.includes("codecs=") ? `${video},${kind}` : video;
+    try {
+      if (MediaRecorder.isTypeSupported(mime)) return { ...format, mime };
+    } catch {
+      // As above.
     }
   }
   return null;
@@ -137,13 +153,22 @@ async function rehearse(stream: MediaStream, track: CanvasCaptureMediaStreamTrac
 export function renderFilm(
   opts: FilmOptions,
   onProgress: (stage: Stage, fraction: number) => void,
+  /** Where the song is, for a film with one. Only one that may be used so. */
+  song: string | null = null,
 ): RenderHandle {
   let stop: (() => void) | null = null;
   let cancelled = false;
+  const ears = song ? new AudioContext() : null;
 
   const done = (async () => {
-    const format = pickFormat();
+    const silent = pickFormat();
+    const format = silent && ears ? withSound(silent) : silent;
+    if (silent && !format) {
+      void ears?.close();
+      throw new Error("This browser cannot put a song in a video. Leave the song out, or make it in Chrome or Edge.");
+    }
     if (!format) {
+      void ears?.close();
       throw new Error(
         "This browser cannot record video. Chrome, Edge and Safari can; " +
           "Firefox needs a recent version.",
@@ -159,6 +184,8 @@ export function renderFilm(
     let onHide: (() => void) | null = null;
 
     try {
+      const score = ears && song ? await Score.open(ears, song) : null;
+      if (cancelled) throw new Error(CANCELLED);
       film = await openFilm(opts, () => cancelled);
       if (cancelled) throw new Error(CANCELLED);
       const movie = film;
@@ -166,12 +193,14 @@ export function renderFilm(
       // A zero frame rate means the canvas never emits on its own.
       stream = film.canvas.captureStream(0);
       const track = stream.getVideoTracks()[0] as CanvasCaptureMediaStreamTrack;
+      if (score) stream.addTrack(score.track);
 
       const options: MediaRecorderOptions = {
         mimeType: format.mime,
         // Enough for the letters to stay letters, and still a file that can
         // be sent in a message.
         videoBitsPerSecond: Math.round(film.width * film.height * FILM_FPS * 0.24),
+        ...(score ? { audioBitsPerSecond: 160_000 } : {}),
       };
 
       // Everything involved is used once before it is needed, or it would all
@@ -215,6 +244,7 @@ export function renderFilm(
       let began = performance.now();
       let shot = began;
       let drawn = 0;
+      score?.start(FILM_SECONDS);
 
       // A page in the background gets no frames, but a recorder keeps running:
       // the film would hold still for however long they were away and then
@@ -224,12 +254,14 @@ export function renderFilm(
         if (document.hidden) {
           left = performance.now();
           if (tape.state === "recording") tape.pause();
+          score?.pause();
         } else if (left) {
           const away = performance.now() - left;
           began += away;
           shot += away;
           left = 0;
           if (tape.state === "paused") tape.resume();
+          score?.resume();
         }
       };
       document.addEventListener("visibilitychange", onHide);
@@ -286,6 +318,7 @@ export function renderFilm(
       if (recorder && recorder.state !== "inactive") recorder.stop();
       stream?.getTracks().forEach((t) => t.stop());
       film?.dispose();
+      void ears?.close();
       release();
     }
   })();

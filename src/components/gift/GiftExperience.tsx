@@ -33,6 +33,10 @@ import type { PortraitHandle } from "@/hooks/usePortrait";
 import type { HiddenSecret, VoiceCard } from "@/lib/gift/extras";
 import { shown, type GiftConfig } from "@/lib/gift/types";
 import { VoiceSound } from "@/lib/voice/player";
+import { MusicSound } from "@/lib/music/player";
+import type { Soundtrack } from "@/lib/music/song";
+import { GiftMusic } from "@/components/music/GiftMusic";
+import { Turntable } from "@/components/music/Turntable";
 import { PETAL } from "@/lib/reveal/coat";
 import { TIMING } from "@/lib/typography-engine/timeline";
 
@@ -75,6 +79,7 @@ export function GiftExperience({
   description,
   secret = null,
   voice = null,
+  music = null,
 }: {
   gift: GiftConfig;
   /** Null when the link did not bring a photograph. Nothing takes its place. */
@@ -84,6 +89,8 @@ export function GiftExperience({
   /** Words hidden in the portrait. Asked for only once they are looked for. */
   secret?: HiddenSecret | null;
   voice?: VoiceCard | null;
+  /** Begins as the letter opens, if the browser allows it. */
+  music?: Soundtrack | null;
 }) {
   const [run, setRun] = useState(0);
   const [phase, setPhase] = useState<Phase>("sealed");
@@ -123,6 +130,12 @@ export function GiftExperience({
   const src = voice?.src ?? null;
   const sound = useMemo(() => (src ? new VoiceSound(src) : null), [src]);
   useEffect(() => () => sound?.reset(), [sound]);
+
+  // One player for as long as the page is open. Leaving the page is lifting the needle.
+  const tuneSrc = music?.src ?? null;
+  const tuneLength = music?.seconds ?? 0;
+  const tune = useMemo(() => (tuneSrc ? new MusicSound(tuneSrc, tuneLength) : null), [tuneSrc, tuneLength]);
+  useEffect(() => () => tune?.reset(), [tune]);
 
   // Looking for the hidden message, which is a layer over the picture. Where
   // that layer cannot be seen through, the picture need not be drawn.
@@ -175,9 +188,12 @@ export function GiftExperience({
   }, [run]);
 
   const open = useCallback(() => {
+    // Inside the press itself, which is what most browsers want to have seen.
+    // Pressing it a second time asks for nothing, since it only ever begins once.
+    tune?.begin();
     setRun((n) => (n === 0 ? 1 : n));
     setPhase((p) => (p === "sealed" ? "opening" : p));
-  }, []);
+  }, [tune]);
 
   const hasVoice = sound !== null;
   // --- opening ------------------------------------------------------------------
@@ -395,7 +411,8 @@ export function GiftExperience({
     setRun(0);
     setSeeking(false);
     sound?.reset();
-  }, [sound]);
+    tune?.reset();
+  }, [sound, tune]);
 
   const listen = sound && voice ? (
     <VoicePlayer
@@ -407,7 +424,8 @@ export function GiftExperience({
   ) : null;
 
   return (
-    <div ref={root} className="gift" data-phase={phase} data-secret={secret !== null}>
+    <div ref={root} className="gift" data-phase={phase} data-secret={secret !== null} data-music={tune !== null}>
+      {tune && music && phase !== "sealed" ? <GiftMusic sound={tune} track={music} asks={phase !== "portrait"} /> : null}
       <div className="gift-stage" data-envelope>
         <Envelope gift={gift} interactive={run === 0} onOpen={open} />
         <div data-on="open">
@@ -484,6 +502,7 @@ export function GiftExperience({
           </div>
           <p className="gift-sign">{shown(gift, "sender")}</p>
           {listen}
+          {tune && music ? <Turntable sound={tune} track={music} /> : null}
           {phase === "portrait" ? (
             <div className="gift-acts">
               {!portrait ? null : state.still ? (

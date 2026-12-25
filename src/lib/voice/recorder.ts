@@ -10,6 +10,7 @@
  * is something that happens in the world. It should not depend on what gets
  * drawn again, or how often.
  */
+import { clearFloor } from "@/lib/audio/sound";
 import { VOICE, type Recording } from "@/lib/gift/extras";
 
 export type RecorderState =
@@ -69,6 +70,8 @@ export class VoiceRecorder {
 
   async start() {
     if (this.state.at !== "idle") return;
+    // Or the microphone would hear it.
+    clearFloor();
     const kind = recordable();
     if (!kind) return this.say({ at: "idle", trouble: "This browser cannot record sound." });
     const turn = ++this.turn;
