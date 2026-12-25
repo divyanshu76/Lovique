@@ -1,77 +1,124 @@
-/** `npm run song`: that what it lays out is what the site plays, and that it lays out nothing else. */
+/** `npm run song`: that a file is only ever taken for the song it was matched to, and that what is laid out is what the site plays. */
 import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { mp3Cut, sniffMusic } from "@/lib/gift/audio";
+import { CATALOGUE } from "@/lib/music/catalogue";
 import { readLicence } from "@/lib/music/licence";
+import { wavOf } from "@/lib/music/make";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
+const IDS = CATALOGUE.map((e) => e.id);
+const print = (b: Uint8Array) => createHash("sha256").update(b).digest("hex");
+const skip = spawnSync("ffmpeg", ["-version"]).status !== 0 && "ffmpeg is not here";
 let dir: string;
-before(() => { dir = mkdtempSync(path.join(tmpdir(), "lovique-songs-")); });
+const at = (...parts: string[]) => path.join(dir, ...parts);
+const ready = (id: string) => at("licensed", "ready", "songs", id);
+const read = (...parts: string[]) => JSON.parse(readFileSync(at(...parts), "utf8"));
+
+/** Fourteen seconds of a tone of its own, on two sides. */
+async function master(i: number, sides = 2, rate = 44_100) {
+  const side = Float32Array.from({ length: rate * 14 }, (_, k) => 0.4 * Math.sin((k / rate) * Math.PI * 2 * (200 + i * 40)));
+  return Buffer.from(await wavOf(Array.from({ length: sides }, () => side), rate).arrayBuffer());
+}
+before(async () => {
+  dir = mkdtempSync(path.join(tmpdir(), "lovique-songs-"));
+  for (const d of ["songs", "records"]) mkdirSync(at(d));
+  for (const [i, id] of IDS.entries()) {
+    const bytes = await master(i);
+    writeFileSync(at("songs", `Song ${i}.wav`), bytes);
+    const known = JSON.parse(readFileSync(path.join(root, "production/music/songs", `${id}.json`), "utf8"));
+    writeFileSync(at("records", `${id}.json`), JSON.stringify({ ...known, master: { ...known.master, file: `Song ${i}.wav`, sha256: print(bytes), use: i === 1 ? [1, 13] : null } }));
+  }
+});
 after(() => rmSync(dir, { recursive: true, force: true }));
 
 function song(...words: string[]) {
-  const run = spawnSync(process.execPath, ["--disable-warning=MODULE_TYPELESS_PACKAGE_JSON", "--import", "./tests/setup.mjs", "tools/song.mjs", ...words], { cwd: root, env: { ...process.env, LICENSED_DIR: dir }, encoding: "utf8" });
+  const env = { ...process.env, LICENSED_DIR: at("licensed"), SONGS_DIR: at("songs"), RECORDS_DIR: at("records") };
+  const run = spawnSync(process.execPath, ["--disable-warning=MODULE_TYPELESS_PACKAGE_JSON", "--import", "./tests/setup.mjs", "tools/song.mjs", ...words], { cwd: root, env, encoding: "utf8" });
   return { ok: run.status === 0, said: run.stdout + run.stderr };
 }
-const at = (...parts: string[]) => path.join(dir, ...parts);
-const ready = (id: string) => at("ready", "songs", id);
-const PLAY = ["host", "stream", "commercial"];
 
-test("a song is begun with what is known, and with nobody's leave", () => {
-  assert.match(song("new", "first-rain").said, /not one of the twenty/);
-  assert.match(song("new", "../elsewhere").said, /not one of the twenty/);
-  assert.ok(song("new", "kesariya").ok);
-  const begun = JSON.parse(readFileSync(at("kesariya", "song.json"), "utf8"));
-  assert.deepEqual([begun.title, begun.film, begun.singers, begun.isrc], ["Kesariya", "Brahmāstra", ["Arijit Singh"], "INS172203702"]);
-  assert.deepEqual([begun.recording.allows, begun.works[0].allows, begun.where, begun.cover], [[], [], [], null]);
-  const again = song("new", "kesariya");
-  assert.ok(!again.ok && /left as it is/.test(again.said), "it is never begun over what is there");
-
-  const { ok, said } = song("check", "kesariya");
-  assert.ok(!ok);
-  for (const why of [/no recording/, /recording\.holder/, /recording\.allows does not have "host"/, /works\[0\]/, /where/, /from/, /checked/]) assert.match(said, why);
-  assert.ok(!existsSync(ready("kesariya")));
+test("each file becomes the song it was matched to, small enough to play, and is itself left alone", { skip }, () => {
+  const were = IDS.map((_, i) => print(readFileSync(at("songs", `Song ${i}.wav`))));
+  assert.match(song().said, /khat +not imported/);
+  const { ok, said } = song("import");
+  assert.ok(ok, said);
+  assert.match(said, /11 of 11 imported\. Nobody has given leave/);
+  for (const [i, id] of IDS.entries()) {
+    const bytes = readFileSync(at("licensed", id, "audio.mp3"));
+    const made = read("licensed", id, "song.json");
+    const long = i === 1 ? 12 : 14;
+    assert.deepEqual([made.master.file, made.master.sha256, made.audio.sha256, made.audio.bytes], [`Song ${i}.wav`, were[i], print(bytes), bytes.length], id);
+    assert.equal(sniffMusic(bytes)?.type, "audio/mpeg");
+    assert.ok(Math.abs(made.audio.seconds - long) < 0.15, `${id}: ${made.audio.seconds}`);
+    assert.ok(!/ID3|TAG|Lavf|Lavc|Xing|Info|Song/.test(bytes.toString("latin1")), "nothing is written in it but the name of the encoder, in the padding");
+    assert.ok(mp3Cut(bytes, 1.5, 10), "and a part can be cut out of it");
+    assert.deepEqual([made.recording.status, made.upload.status, made.verification.status], ["not licensed", "not uploaded", "not verified"]);
+  }
+  assert.deepEqual(IDS.map((_, i) => print(readFileSync(at("songs", `Song ${i}.wav`)))), were, "the masters are as they were");
 });
 
-test("filled in, it is laid out as the bucket has it, and taken back when it no longer holds", () => {
-  const to = at("kesariya", "song.json");
-  const leave = { holder: "Test", reference: "T", allows: PLAY };
-  const said = {
-    ...JSON.parse(readFileSync(to, "utf8")),
-    recording: leave, works: [leave], where: "world", from: "2026-01-01", until: "2090-01-01", checked: { by: "A test", on: "2026-12-25" },
-  };
-  const write = (change: object = {}) => writeFileSync(to, JSON.stringify({ ...said, ...change }));
+test("a file that is missing, changed, broken or nobody's is said to be, and is no song", { skip }, async () => {
+  const bytes = await master(3);
+  const at3 = at("songs", "Song 3.wav"), at4 = at("songs", "Song 4.wav"), four = readFileSync(at4);
+  writeFileSync(at3, readFileSync(at("songs", "Song 5.wav"))); // another song under this one's name
+  unlinkSync(at4);
+  writeFileSync(at("songs", "Something else.wav"), "x");
+  const { ok, said } = song("import");
+  assert.ok(!ok);
+  assert.match(said, /arz-kiya-hai: NOT IMPORTED\n +- it is not the file that was matched/);
+  assert.match(said, /bairan: NOT IMPORTED\n +- Song 4\.wav is not there/);
+  assert.match(said, /belonging to none of the eleven:\n +- Something else\.wav/);
+  assert.match(said, /9 of 11 imported/);
+  writeFileSync(at3, bytes);
+  writeFileSync(at4, four);
+  for (const [name, what, why] of [["words.wav", Buffer.from("not a song"), /not a WAV/], ["mono.wav", await master(1, 1), /1 channels/], ["low.wav", await master(1, 2, 22_050), /22050 Hz/]] as const) {
+    writeFileSync(at(name), what);
+    const one = song("import", "khat", at(name));
+    assert.ok(!one.ok);
+    assert.match(one.said, why);
+  }
+  assert.match(song("import", "khat", at("nowhere.wav")).said, /nowhere\.wav is not there/);
+  assert.match(song("import", "first-rain", at("mono.wav")).said, /not one of the eleven/);
+  assert.match(song("check", "../elsewhere").said, /not one of the eleven/);
+});
+
+test("with nobody's leave nothing is laid out, and what is missing is said", { skip }, () => {
+  const { ok, said } = song("check", "khat");
+  assert.ok(!ok);
+  for (const why of [/isrc/, /recording\.status has to be "licensed", and it is "not licensed"/, /recording\.allows does not have "host"/, /composition\[0\]/, /territory/, /from/, /verification/]) assert.match(said, why);
+  assert.ok(!existsSync(ready("khat")));
+});
+
+test("filled in, it is laid out as the bucket has it, and taken back when it no longer holds", { skip }, () => {
+  const leave = { status: "licensed", holder: "Test", reference: "T", allows: ["host", "stream", "commercial"] };
+  const begun = read("licensed", "khat", "song.json");
+  const said = { ...begun, isrc: "ZZTST2600001", recording: leave, composition: [leave], territory: "world", from: "2026-01-01", until: "2090-01-01", verification: { status: "verified", by: "A test", on: "2026-12-25" } };
+  const write = (change: object = {}) => writeFileSync(at("licensed", "khat", "song.json"), JSON.stringify({ ...said, ...change }));
+  write({ master: { ...said.master, match: "unsure" } });
+  assert.match(song("check", "khat").said, /Listen to the file/, "one that nobody is sure of has to be listened to");
   write();
-  writeFileSync(at("kesariya", "recording.mp3"), "not a recording");
-  assert.match(song("check", "kesariya").said, /not an MP3/);
-  const sound = readFileSync(new URL("./audio/tagged.mp3", import.meta.url));
-  writeFileSync(at("kesariya", "recording.mp3"), sound);
-  const first = song("check", "kesariya");
-  assert.ok(first.ok, first.said);
-  assert.match(first.said, /cover +the one drawn[^]*video +no/);
-  assert.deepEqual(readdirSync(ready("kesariya")).sort(), ["audio", "song.json"]);
-  assert.match(song().said, /kesariya +ready to upload[^]*raabta|raabta +not begun[^]*kesariya +ready to upload/);
-
-  // A picture by itself is not leave to show it, and what was laid out before goes.
-  const art = Buffer.alloc(300, 5);
-  art.set([0xff, 0xd8, 0xff, 0xe0]);
-  writeFileSync(at("kesariya", "cover.jpg"), art);
-  assert.match(song("check", "kesariya").said, /nothing under "cover"/);
-  assert.deepEqual(readdirSync(ready("kesariya")), []);
-
-  write({ isrc: "INS170000001", cover: { holder: "Test", reference: "T", allows: ["host", "show", "commercial"] } });
-  const { ok, said: words } = song("check", "kesariya");
-  assert.ok(ok, words);
-  assert.match(words, /another recording[^]*isrc is "INS170000001"[^]*cover +its own artwork/);
-  const { licence, wrong } = readLicence("kesariya", JSON.parse(readFileSync(path.join(ready("kesariya"), "song.json"), "utf8")));
+  const good = song("check", "khat");
+  assert.ok(good.ok, good.said);
+  assert.match(good.said, /where +everywhere[^]*video +no/);
+  assert.deepEqual(readdirSync(ready("khat")).sort(), ["audio.mp3", "cover.webp", "song.json"]);
+  const { licence, wrong } = readLicence("khat", read("licensed", "ready", "songs", "khat", "song.json"));
   assert.deepEqual(wrong, []);
-  assert.deepEqual([licence?.audio.bytes, licence?.cover?.bytes], [sound.length, 300], "the site reads the same record as good");
-  assert.deepEqual([readFileSync(path.join(ready("kesariya"), "audio")), readFileSync(path.join(ready("kesariya"), "cover"))], [sound, art]);
+  assert.equal(licence?.sha256, print(readFileSync(path.join(ready("khat"), "audio.mp3"))), "the site reads the same record as good");
+  assert.equal(read("licensed", "khat", "song.json").upload.status, "not uploaded", "it is only the copy that says it is up");
+  assert.deepEqual(readFileSync(path.join(ready("khat"), "cover.webp")), readFileSync(path.join(root, "public/covers/khat.webp")));
+  assert.match(song().said, /khat +ready to check/);
 
-  unlinkSync(at("kesariya", "cover.jpg"));
-  assert.match(song("check", "kesariya").said, /may show its artwork, and there is none/);
+  write({ recording: { ...leave, allows: ["host"] } });
+  assert.ok(!song("check", "khat").ok);
+  assert.deepEqual(readdirSync(ready("khat")), [], "and what was laid out before is gone");
+  write();
+  writeFileSync(at("licensed", "khat", "audio.mp3"), "another");
+  assert.match(song("check", "khat").said, /not the one that was imported/);
 });

@@ -14,9 +14,10 @@ import { readGift } from "@/lib/gift/store";
 import { giftState, type GiftRecord } from "@/lib/gift/record";
 import { holdsPass } from "@/lib/gift/unlock";
 import { storageReady } from "@/lib/storage/r2";
-import { entryOf } from "@/lib/music/catalogue";
+import { entryOf, termsOf } from "@/lib/music/catalogue";
+import { readClip } from "@/lib/music/clip";
 import { openTerms, placeOf } from "@/lib/music/library";
-import { PLAIN_COVER, songOf, type Soundtrack } from "@/lib/music/song";
+import { BEFORE, PLAIN_COVER, type Soundtrack } from "@/lib/music/song";
 import { HostedGift } from "@/components/gift/HostedGift";
 import { GiftClosed } from "@/components/gift/GiftClosed";
 import { PassGate } from "@/components/gift/PassGate";
@@ -82,11 +83,12 @@ async function soundtrackOf({ music, token, gift }: GiftRecord): Promise<Soundtr
     const who = gift.sender.trim();
     return { title: music.title, line: who ? `Chosen by ${who}` : "Chosen for you", src, seconds: music.seconds, cover: PLAIN_COVER };
   }
+  if (Object.hasOwn(BEFORE, music.id)) return { ...BEFORE[music.id], line: "A LOVIQUE original", cover: PLAIN_COVER };
   const entry = entryOf(music.id);
-  if (!entry) return null;
-  const track = songOf(entry, entry.film ? await openTerms(placeOf(await headers())) : {})?.track;
+  const terms = entry && termsOf(entry, await openTerms(placeOf(await headers())));
   // Leave to play it may have ended since, or not be for where they are. Then there is no song, and the rest is as it was.
-  return track ? (entry.own ? track : { ...track, src }) : null;
+  if (!terms || !readClip(music.start, music.length, terms.seconds)) return null;
+  return { title: entry.title, line: entry.by, src, seconds: music.length, cover: entry.cover };
 }
 
 export default async function HostedGiftPage({ params }: Params) {

@@ -1,11 +1,11 @@
 /**
- * The films' songs that somebody has given leave to play.
+ * The songs that somebody has given leave to play.
  *
  * They are in a private bucket of their own, a folder for each:
  *
- *   songs/<id>/song.json   what it is, and what was agreed. See `licence.ts`
- *   songs/<id>/audio       the recording
- *   songs/<id>/cover       its artwork, where there is leave for that as well
+ *   songs/<id>/audio.mp3    the recording, made small enough to play
+ *   songs/<id>/cover.webp   the picture drawn for it here
+ *   songs/<id>/song.json    what it is, and what was agreed. See `licence.ts`
  *
  * None has given leave, as this is written, and so none plays. When somebody
  * does, the folder is put there and nothing here has to be changed or deployed.
@@ -14,6 +14,7 @@
  * A song is on the shelf while three things hold: the agreement says enough and
  * is in its time, it covers the country that is asking, and the file that was
  * agreed on is really there. Every one is asked again when the song is sent.
+ * What is sent is never the song. It is the part somebody asked to hear.
  *
  * What a sender brings on their own device is no part of this. It is kept with
  * their gift, in the other bucket, and goes when the gift does.
@@ -21,11 +22,12 @@
 import "server-only";
 import { createHash } from "node:crypto";
 import { LIBRARY, getObject, listKeys, sizeOf, storageReady } from "@/lib/storage/r2";
+import { mp3Cut } from "@/lib/gift/audio";
 import { entryOf, type Terms } from "./catalogue";
-import { readLicence, type Licence } from "./licence";
+import { readClip } from "./clip";
+import { audioKey, readLicence, recordKey, type Licence } from "./licence";
 
 const RECORD = /^songs\/([a-z0-9-]+)\/song\.json$/;
-const keyOf = (id: string, what: "audio" | "cover") => `songs/${id}/${what}`;
 const FRESH = 30_000;
 
 /**
@@ -51,7 +53,7 @@ async function read(): Promise<Record<string, Licence>> {
   const ids = (await listKeys("songs/", 1000, undefined, LIBRARY)).flatMap((k) => RECORD.exec(k)?.[1] ?? []);
   const found = await Promise.all(
     ids.map(async (id) => {
-      if (!entryOf(id)?.film) return off(id, "it is not one of the catalogue's");
+      if (!entryOf(id)) return off(id, "it is not one of the catalogue's");
       const licence = await one(id).catch(() => off(id, "it could not be read"));
       return licence ? ([[id, licence]] as const) : [];
     }),
@@ -60,16 +62,11 @@ async function read(): Promise<Record<string, Licence>> {
 }
 
 async function one(id: string): Promise<Licence | null> {
-  const bytes = await getObject(`songs/${id}/song.json`, LIBRARY);
+  const bytes = await getObject(recordKey(id), LIBRARY);
   const { licence, wrong } = readLicence(id, bytes && JSON.parse(new TextDecoder().decode(bytes)));
   if (!licence) return off(id, `${wrong.length} things are missing or wrong in its song.json`);
-  const [audio, cover] = await Promise.all([
-    sizeOf(keyOf(id, "audio"), LIBRARY),
-    licence.cover ? sizeOf(keyOf(id, "cover"), LIBRARY).catch(() => null) : null,
-  ]);
-  if (audio !== licence.audio.bytes) return off(id, audio === null ? "its recording is not there" : "its recording is another size");
-  // Without its artwork a song is still the song, and has the picture drawn here.
-  return licence.cover && cover !== licence.cover.bytes ? { ...licence, cover: null } : licence;
+  const size = await sizeOf(audioKey(id), LIBRARY);
+  return size === licence.bytes ? licence : off(id, size === null ? "its recording is not there" : "its recording is another size");
 }
 
 /** Said in the log, for whoever put it there and is waiting. Never what was agreed. */
@@ -78,29 +75,40 @@ function off(id: string, why: string): null {
   return null;
 }
 
-/** The recording or the artwork, if it may be had here and is the one that was agreed on. */
-export async function licensedFile(id: string, what: "audio" | "cover", place: string | null): Promise<{ bytes: Uint8Array; type: string } | null> {
-  const all = await licences(place);
-  const kept = Object.hasOwn(all, id) ? all[id][what] : null;
-  const bytes = kept && (await getObject(keyOf(id, what), LIBRARY));
-  if (!kept || !bytes) return null;
-  if (createHash("sha256").update(bytes).digest("hex") !== kept.sha256) {
-    console.error(`music: the ${what} of ${id} is not sent, because it is not the one that was agreed on`);
+/* Several parts of one song are asked for in a row while somebody chooses, and
+   it is a few megabytes. Kept under its fingerprint, and only while there is
+   leave is it ever looked for here. */
+const near = new Map<string, Uint8Array>();
+const NEAR = 3;
+
+async function recording(id: string, { sha256 }: Licence): Promise<Uint8Array | null> {
+  const known = near.get(sha256);
+  if (known) return known;
+  const bytes = await getObject(audioKey(id), LIBRARY);
+  if (!bytes) return null;
+  if (createHash("sha256").update(bytes).digest("hex") !== sha256) {
+    console.error(`music: ${id} is not sent, because its recording is not the one that was agreed on`);
     return null;
   }
-  return { bytes, type: kept.type };
+  for (const old of near.keys()) if (near.size >= NEAR) near.delete(old);
+  near.set(sha256, bytes);
+  return bytes;
+}
+
+/** That part of the song, if it may be had here. */
+export async function licensedPart(id: string, start: unknown, length: unknown, place: string | null): Promise<{ bytes: Uint8Array; type: string } | null> {
+  const all = await licences(place);
+  const licence = Object.hasOwn(all, id) ? all[id] : null;
+  const clip = licence && readClip(start, length, licence.seconds);
+  if (!clip) return null;
+  const bytes = await recording(id, licence);
+  const cut = bytes && mp3Cut(bytes, clip.start, clip.length);
+  return cut && { bytes: cut, type: "audio/mpeg" };
 }
 
 /** What the page may know: that it can be played, and never what was agreed. */
 export async function openTerms(place: string | null): Promise<Record<string, Terms>> {
   return Object.fromEntries(
-    Object.entries(await licences(place)).map(([id, { title, film, by, seconds, sync, where, cover }]) => [
-      id,
-      {
-        title, film, by, seconds, sync,
-        ...(where ? { where } : {}),
-        ...(cover ? { art: `/api/music/${id}/cover?${cover.sha256.slice(0, 8)}` } : {}),
-      },
-    ]),
+    Object.entries(await licences(place)).map(([id, { seconds, heights, sync, where }]) => [id, { seconds, heights, sync, ...(where ? { where } : {}) }]),
   );
 }

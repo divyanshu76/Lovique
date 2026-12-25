@@ -337,8 +337,8 @@ Where a gift is in its life is worked out on every request and never stored:
 | --- | --- | --- |
 | the photograph | `p/<random>` in a private bucket | nobody directly; only through a route that re-checks the token, the expiry and the passcode on every request |
 | the voice | `p/voice/<random>` | the same |
-| a song from the sender's device | `music/gift/<random>` | the same. What was written inside the file, which can include a buyer's name, is left out |
-| a film's song there is leave to play | `songs/<id>/` in a second private bucket, which the site can only read | anyone in the countries it covers, while the agreement lasts. The agreement itself, nobody |
+| the part chosen of a song from the sender's device | `music/gift/<random>` | the same. The rest of the song, and what was written inside the file, are never sent |
+| one of the eleven songs, once there is leave to play it | `songs/<id>/` in a second private bucket, which the site can only read | 10 to 30 seconds at a time, anyone in the countries it covers, while the agreement lasts. The whole of it and the agreement, nobody |
 | the record | `g/<token>.json` | nobody directly; hashes only, never a passcode or a manage key. The letter and the hidden message are in it as they were written |
 | photograph, voice and record, if it is sealed | `capsule/photo`, `capsule/voice`, `capsule/gift` | the same, and not before the day |
 | what to look at, and when | `capsule/due/<day>/<token>.json` | nobody |
@@ -389,38 +389,40 @@ date, renew it before then.
 
 ### The songs
 
-There are three kinds, and the catalogue is [`catalogue.ts`](src/lib/music/catalogue.ts).
+There are eleven, in [`catalogue.ts`](src/lib/music/catalogue.ts), and one that the sender brings. Of
+either, the sender chooses a part, 10 to 30 seconds from anywhere in it and 25 to begin with, on a picture of the
+whole song. Where it begins and how long it is are kept with the gift, and that part is all that is ever sent to
+anybody.
 
-**Three of the site's own**, in `public/music`. They were composed for it, in code:
-`production/music/originals.py` is the score and the instruments, and makes the files again.
-They may be played, and may be put in the video. Where they come from is written down in
-[`production/music/README.md`](production/music/README.md).
+**The eleven are listed, and none of them plays.** The recordings belong to their labels, and nobody has given
+leave. The site has no copy of them, links to none, and says on each one that it cannot be played. The
+covers were drawn for it, in code ([`production/music/covers`](production/music/covers)), and copy nobody's
+artwork. If you are given leave to use one:
 
-**Twenty from films, by name only.** Those recordings belong to their labels. The site has no
-copy of them, links to none, and says on each one that it cannot be played. The pictures on them
-were drawn here and are not the films' artwork. If you are given leave to use one:
-
-1. `npm run song -- new <id>` begins its folder, with the credits, for you to fill in from the agreements.
-2. `npm run song -- check <id>` says what is missing, or lays out the folder to upload.
-3. Upload that to `songs/<id>/` in the bucket of songs. That is a private bucket of its own, apart from the
-   gifts and set up once: [`STORAGE.md`](production/music/STORAGE.md).
+1. `npm run song -- import <id> <file>` makes the copy that is played, from the label's WAV. The WAV is only read.
+2. Write what was agreed in `licensed/<id>/song.json`, which git ignores.
+3. `npm run song -- check <id>` says what is missing, or lays out the folder to upload.
+4. Upload that to `songs/<id>/` in the bucket of songs. That is a private bucket of its own, apart from the
+   gifts, which the site may only read: [`STORAGE.md`](production/music/STORAGE.md).
 
 It can be chosen within half a minute, and nothing needs deploying. What has to be written there is in
 [`licence.ts`](src/lib/music/licence.ts): leave for the recording, and separately for the words and tune, to
 host it, stream it and do so commercially; which countries, by Vercel's word for where a visitor is; the
-first and last day; who read the agreements; and the size and fingerprint of the file. Its artwork is
-shown only with leave of its own. With any of it
+first and last day; who read the agreements; and the size and fingerprint of the file. With any of it
 missing, or another file in its place, the song does not play. When its last day has come it stops, in
 gifts already sent too. It is offered for the video only if every one of them allows that, and for the
 whole world. The site cannot tell whether what you write there is so.
 
 Whom to ask for each song, and for what, is in [`LICENSING.md`](production/music/LICENSING.md).
 
-**One from the sender's device**: MP3, M4A, Ogg or WebM, up to 90 seconds and 2.5 MB. It is
-opened and played on the device. The sound is taken out of it and what else was in there, such as a
-buyer's name or a picture, is not sent; a file that cannot be gone through to the end is refused. It is sent only with the gift, once the sender has said that it is
-theirs to share. That is their word and not a licence, so it is never put in the video. Not every
-phone plays Ogg and WebM, and the sender is told so.
+**Choose from device**: WAV, MP3, M4A, AAC or Ogg, 10 seconds to 12 minutes and up to 150 MB. The file is opened,
+played and cut on the device, and never leaves it. Only the part that was chosen is sent, made anew, so nothing
+that was written in the file, such as a buyer's name or a picture, goes with it. It goes only with the gift, once
+the sender has said that it is theirs to share. That is their word and not a licence, so it is never put in the video.
+
+**Three pieces of the site's own**, in `public/music`, were on the shelf before the eleven and cannot be chosen
+any more. The files are still there because gifts sealed for a day to come may have one in them. Where they
+come from is in [`production/music/README.md`](production/music/README.md).
 
 ### Taking a release back
 
@@ -687,7 +689,7 @@ src/
     envelope/                 envelope, wax seal, letter
     gift/                     the editor, the opening, the hosted page
     extras/                   the hidden message, the voice, the day; both sides of each
-    music/                    the record player, the shelf, the song in a gift
+    music/                    the record player, the shelf, the part that is chosen, the song in a gift
   hooks/usePortrait.ts        gives a component the scene
   lib/
     render/                   the one frame loop, the governor, yielding
@@ -711,10 +713,10 @@ src/
     reveal/                   the clay that is scratched away
     audio/                    one thing heard at a time
     voice/                    recorder and player
-    music/                    catalogue, licences, files from a device, the arm's geometry
+    music/                    catalogue, licences, the part, files from a device, the arm's geometry
     video/                    cut, film, recorder, the song under it
 scripts/fetch-fonts.mjs       builds the self-hosted subsets in public/fonts
-production/music/             writes the three songs in public/music
+production/music/             what is known of each song, how its cover is drawn, and whom to ask
 tools/bake-*.mjs              makes public/atlas, public/envelope, public/branch
 tests/                        npm test; browser/ has test:share, test:letter, test:extras, test:finish, test:music and test:film
 ```

@@ -1,0 +1,66 @@
+{
+  "id": "kalyani",
+  "title": "KALYANI (with Shreya Ghoshal)",
+  "artist": "ARJN",
+  "isrc": null,
+  "master": {
+    "file": "KALYANI_(with_Shreya_Ghoshal)_ARJN_KDS_FIFTY4_RONN_Kya_Fitoor_Door_Raha_Kyun_JaayeNa_Lyrical.wav",
+    "seconds": 248.36,
+    "rate": 44100,
+    "channels": 2,
+    "bits": 16,
+    "bytes": 43810894,
+    "sha256": "20c1aed2dbd3f4b9c10ba3850890db74e657f854a510ab4ad27fa49ccec2f222",
+    "use": [
+      0,
+      248.36
+    ],
+    "match": "unsure",
+    "why": "Named for the song and all its singers, but no published recording of this version was found to measure it against. It breaks off and begins again near the end, as a video might. Somebody has to listen to it."
+  },
+  "audio": {
+    "key": "songs/kalyani/audio.mp3",
+    "type": "audio/mpeg",
+    "seconds": 248.4
+  },
+  "artwork": {
+    "key": "songs/kalyani/cover.webp",
+    "type": "image/webp",
+    "by": "LOVIQUE"
+  },
+  "recording": {
+    "status": "not licensed",
+    "holder": "",
+    "reference": "",
+    "allows": []
+  },
+  "composition": [
+    {
+      "status": "not licensed",
+      "holder": "",
+      "reference": "",
+      "allows": []
+    }
+  ],
+  "synchronization": {
+    "status": "not licensed"
+  },
+  "territory": [],
+  "from": null,
+  "until": null,
+  "upload": {
+    "status": "not uploaded",
+    "on": null
+  },
+  "verification": {
+    "status": "not verified",
+    "by": "",
+    "on": null
+  },
+  "ask": {
+    "label": "MVR, under exclusive licence to Universal Music India",
+    "listed": "ARJN, KDS, FIFTY4 & RONN, KALYANI - Single, 2025-11-11, which is the version without Shreya Ghoshal and is 234.5 s",
+    "seconds": null,
+    "read": "iTunes listing for India, 2026-12-25. A credit is not leave."
+  }
+}

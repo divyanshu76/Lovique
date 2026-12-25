@@ -1,0 +1,66 @@
+{
+  "id": "dilruba-dilnasheen",
+  "title": "Dilruba Dilnasheen",
+  "artist": "Rito Riba",
+  "isrc": null,
+  "master": {
+    "file": "Dilruba Dilnasheen.wav",
+    "seconds": 177.45,
+    "rate": 44100,
+    "channels": 2,
+    "bits": 16,
+    "bytes": 31301746,
+    "sha256": "17414b3e4f20d5eaba8fc7e2d609063b2377f90e07163ad01221c97cce055383",
+    "use": [
+      2.1,
+      170.6
+    ],
+    "match": "unsure",
+    "why": "The file's name has no singer in it, others have recorded this song, and what sounds in it is 168.4 s where the published recording is 173.1 s. Somebody has to listen to it."
+  },
+  "audio": {
+    "key": "songs/dilruba-dilnasheen/audio.mp3",
+    "type": "audio/mpeg",
+    "seconds": 168.5
+  },
+  "artwork": {
+    "key": "songs/dilruba-dilnasheen/cover.webp",
+    "type": "image/webp",
+    "by": "LOVIQUE"
+  },
+  "recording": {
+    "status": "not licensed",
+    "holder": "",
+    "reference": "",
+    "allows": []
+  },
+  "composition": [
+    {
+      "status": "not licensed",
+      "holder": "",
+      "reference": "",
+      "allows": []
+    }
+  ],
+  "synchronization": {
+    "status": "not licensed"
+  },
+  "territory": [],
+  "from": null,
+  "until": null,
+  "upload": {
+    "status": "not uploaded",
+    "on": null
+  },
+  "verification": {
+    "status": "not verified",
+    "by": "",
+    "on": null
+  },
+  "ask": {
+    "label": "Play DMF",
+    "listed": "Rito Riba & Siddhant Kaushal, Dilfek - EP, 2026-10-16",
+    "seconds": 173.1,
+    "read": "iTunes listing for India, 2026-12-25. A credit is not leave."
+  }
+}

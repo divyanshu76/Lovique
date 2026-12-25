@@ -1,0 +1,66 @@
+{
+  "id": "alfaaz",
+  "title": "Alfaaz",
+  "artist": "Hamza Malik, Zain Zohaib",
+  "isrc": null,
+  "master": {
+    "file": "Alfaaz_(Lyrics)_-_Hamza_Malik_&_Zain_Zohaib.wav",
+    "seconds": 183.44,
+    "rate": 44100,
+    "channels": 2,
+    "bits": 16,
+    "bytes": 32358478,
+    "sha256": "f2db930038f233564877f0756a0682885eb2d03d391378f618b884207e3dfbf7",
+    "use": [
+      0,
+      183.44
+    ],
+    "match": "likely",
+    "why": "Named for the song and both singers, and within a second of the published length. It is not the vocals, the acoustic version or the Relight, which are other lengths."
+  },
+  "audio": {
+    "key": "songs/alfaaz/audio.mp3",
+    "type": "audio/mpeg",
+    "seconds": 183.4
+  },
+  "artwork": {
+    "key": "songs/alfaaz/cover.webp",
+    "type": "image/webp",
+    "by": "LOVIQUE"
+  },
+  "recording": {
+    "status": "not licensed",
+    "holder": "",
+    "reference": "",
+    "allows": []
+  },
+  "composition": [
+    {
+      "status": "not licensed",
+      "holder": "",
+      "reference": "",
+      "allows": []
+    }
+  ],
+  "synchronization": {
+    "status": "not licensed"
+  },
+  "territory": [],
+  "from": null,
+  "until": null,
+  "upload": {
+    "status": "not uploaded",
+    "on": null
+  },
+  "verification": {
+    "status": "not verified",
+    "by": "",
+    "on": null
+  },
+  "ask": {
+    "label": "Hamza Malik",
+    "listed": "Hamza Malik & Zain Zohaib. The label is read from the listing of the Relight, 2026-11-12",
+    "seconds": 184.4,
+    "read": "iTunes listing for India, 2026-12-25. A credit is not leave."
+  }
+}

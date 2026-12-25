@@ -7,11 +7,11 @@
 import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
-import { DESKTOP, ROOT, openChrome, openSite, uniquePhoto, wrap } from "./harness.mjs";
+import { DESKTOP, PLAY, RAMP, ROOT, license, openChrome, openSite, uniquePhoto, wrap } from "./harness.mjs";
 
 const run = promisify(execFile);
 const LOOK = process.env.TEST_LOOK;
@@ -40,8 +40,9 @@ const samples = async (file) => {
 };
 const loud = (x, from, to) => Math.sqrt(x.slice(from * RATE, to * RATE).reduce((s, v) => s + v * v, 0) / ((to - from) * RATE));
 
-/** Every one of the site's own, since each is offered. The first is also tried without. */
-for (const [id, name] of [["first-rain", "First Rain"], ["moonlight-folded", "Moonlight, Folded"], ["the-long-way-to-you", "The Long Way to You"]]) test(`with ${name} in it`, async (t) => {
+const PART = { start: 20, length: 30 };
+test("with part of a song in it that there is leave to film", async (t) => {
+  license(site.bucket, "khat", [...PLAY, "sync"]);
   const ctx = await chrome.newContext({ ...DESKTOP, acceptDownloads: true });
   t.after(() => ctx.close());
   const page = await ctx.newPage();
@@ -55,22 +56,22 @@ for (const [id, name] of [["first-rain", "First Rain"], ["moonlight-folded", "Mo
   await wrap(page, site.base, await uniquePhoto(chrome, 7));
   await page.getByRole("switch", { name: "A Song for the Two of You" }).click();
   await page.getByRole("button", { name: "Choose a love song" }).click();
-  await page.getByRole("button", { name: new RegExp(name) }).click();
-  await page.getByRole("button", { name: "Use this song" }).click();
+  await page.locator(".song-card", { hasText: "Khat" }).click();
+  await page.getByRole("slider", { name: "Where it ends" }).press("End");
+  await page.getByRole("slider", { name: "Go to anywhere in the song" }).fill(String(PART.start));
+  await page.getByRole("button", { name: "Use This Song" }).click();
 
   // Left out: nothing that could make a sound is so much as opened.
   const include = page.getByLabel(/Include the soundtrack/);
-  if (id === "first-rain") {
-    await include.uncheck();
-    await page.getByRole("button", { name: "Download video" }).click();
-    await page.getByText(/[1-9]%/).waitFor({ timeout: 20_000 });
-    assert.equal(await page.evaluate(() => window.__ears.length), 0);
-    await page.getByRole("button", { name: "Stop", exact: true }).click();
-    await include.check();
-  }
+  await include.uncheck();
+  await page.getByRole("button", { name: "Download video" }).click();
+  await page.getByText(/[1-9]%/).waitFor({ timeout: 20_000 });
+  assert.equal(await page.evaluate(() => window.__ears.length), 0);
+  await page.getByRole("button", { name: "Stop", exact: true }).click();
+  await include.check();
   const downloading = page.waitForEvent("download", { timeout: 90_000 });
   await page.getByRole("button", { name: "Download video" }).click();
-  const file = path.join(dir, `${id}.mp4`);
+  const file = path.join(dir, "khat.mp4");
   await (await downloading).saveAs(file);
   assert.deepEqual(wrong, []);
   await page.waitForFunction(() => window.__ears.every((c) => c.state === "closed"));
@@ -84,10 +85,15 @@ for (const [id, name] of [["first-rain", "First Rain"], ["moonlight-folded", "Mo
   assert.equal(kinds[1], "video h264");
   assert.ok(Math.abs(format.duration - SECONDS) < 0.8, `lasts ${format.duration}`);
 
-  const [film, song] = await Promise.all([samples(file), samples(path.join(ROOT, `public/music/${id}.m4a`))]);
+  // The same part, cut out by somebody else.
+  writeFileSync(path.join(dir, "whole.mp3"), RAMP);
+  await run("ffmpeg", ["-v", "error", "-y", "-i", path.join(dir, "whole.mp3"), "-ss", String(PART.start), "-t", String(PART.length), path.join(dir, "part.wav")]);
+  const [film, song] = await Promise.all([samples(file), samples(path.join(dir, "part.wav"))]);
   const peak = (await both(file, 48_000)).reduce((m, v) => Math.max(m, Math.abs(v)), 0);
   assert.ok(peak < 0.95 && peak > 0.1, `the loudest of it is ${peak}`);
-  assert.ok(loud(film, SECONDS - 0.4, SECONDS - 0.1) < loud(film, 25, 33) * 0.35, "it has gone by the end");
+  // The part is over before the film is, and it goes softly and does not come round again.
+  assert.ok(loud(film, PART.length + 0.7, SECONDS - 0.2) < loud(film, 15, 23) * 0.02, "it has gone by the end of the part");
+  assert.ok(loud(film, PART.length - 0.4, PART.length - 0.1) < loud(film, 15, 23) * 0.5, "and not all at once");
 
   // Which song, and how far from where it should be.
   const from = 6 * RATE, long = 8 * RATE;
@@ -124,9 +130,9 @@ test("a file of the sender's own is never in it, whatever they say about it", as
   await wrap(page, site.base, await uniquePhoto(chrome, 8));
   await page.getByRole("switch", { name: "A Song for the Two of You" }).click();
   await page.getByRole("button", { name: "Choose a love song" }).click();
-  await page.locator('dialog input[type="file"]').setInputFiles(path.join(ROOT, "tests/audio/tagged.mp3"));
+  await page.locator('dialog input[type="file"]').setInputFiles(path.join(ROOT, "tests/audio/walk.mp3"));
   await page.getByLabel(/I made this recording/).check();
-  await page.getByRole("button", { name: "Use this song" }).click();
+  await page.getByRole("button", { name: "Use This Song" }).click();
   assert.equal(await page.getByLabel(/Include the soundtrack/).count(), 0, "it is not offered");
   await page.getByText(/The video will be silent/).waitFor();
   const downloading = page.waitForEvent("download", { timeout: 90_000 });

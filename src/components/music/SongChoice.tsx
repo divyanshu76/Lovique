@@ -3,31 +3,32 @@
 /** The gift's song, as it stands on the wrapping table. */
 import { useRef, useState } from "react";
 import { Button } from "@/components/ui/Button";
-import { letGo } from "@/lib/music/device";
 import type { Extras } from "@/lib/gift/extras";
+import { exactly } from "@/lib/music/clip";
 import type { Song, Soundtrack } from "@/lib/music/song";
 import { SongLibrary } from "./SongLibrary";
 import { Vinyl } from "./Vinyl";
 
 export function SongChoice({ value, onChange }: { value: Extras["music"]; onChange: (next: Extras["music"]) => void }) {
-  const [open, setOpen] = useState<"shelf" | "player" | null>(null);
+  const [open, setOpen] = useState<"shelf" | "part" | null>(null);
   const box = useRef<HTMLDivElement>(null);
   const { song } = value;
   const set = (next: Song | null, mine: boolean) => {
-    if (song !== next) letGo(song);
+    // A part cut from a file is held in memory until something else is chosen.
+    if (song !== next && song?.blob) URL.revokeObjectURL(song.track.src);
     onChange({ ...value, song: next, mine });
   };
   return (
     <div ref={box} className="song-choice" tabIndex={-1}>
       {song ? (
         <>
-          <OnTheLabel track={song.track} />
+          <OnTheLabel track={song.track} note={`${song.track.line} \u00b7 ${exactly(song.clip.start)} to ${exactly(song.clip.start + song.clip.length)}`} />
           <div className="extra-acts">
-            <Button variant="soft" className="btn-compact" onClick={() => setOpen("player")}>Listen</Button>
+            <Button variant="soft" className="btn-compact" onClick={() => setOpen("part")}>Change the part</Button>
             <Button variant="soft" className="btn-compact" onClick={() => setOpen("shelf")}>Change song</Button>
             <Button variant="quiet" onClick={() => { set(null, false); box.current?.focus(); }}>Remove it</Button>
           </div>
-          {song.from === "device" ? <p className="extra-about">It stays on this device until you send the gift, and is deleted with it.</p> : null}
+          {song.from === "device" ? <p className="extra-about">The part you chose stays on this device until you send the gift, and is deleted with it.</p> : null}
         </>
       ) : (
         <>
@@ -38,9 +39,10 @@ export function SongChoice({ value, onChange }: { value: Extras["music"]; onChan
       {open ? (
         <SongLibrary
           value={song}
-          listen={open === "player"}
+          mine={value.mine}
+          adjust={open === "part"}
           onUse={(next, mine) => {
-            set(next, next === song ? value.mine : mine);
+            set(next, mine);
             // The button that opened it may have gone.
             requestAnimationFrame(() => box.current?.focus({ preventScroll: true }));
           }}

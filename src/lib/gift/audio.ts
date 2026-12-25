@@ -14,9 +14,10 @@
 export type AudioType = "audio/mp4" | "audio/webm" | "audio/ogg";
 export const AUDIO_TYPES: readonly AudioType[] = ["audio/mp4", "audio/webm", "audio/ogg"];
 
-/** A song from somebody's device is most often an MP3, which no browser records. */
-export type MusicType = AudioType | "audio/mpeg";
-export const MUSIC_TYPES: readonly MusicType[] = [...AUDIO_TYPES, "audio/mpeg"];
+/** A song is most often an MP3, which no browser records. A part cut from one
+    comes as a WAV from a browser that cannot make it smaller. */
+export type MusicType = AudioType | "audio/mpeg" | "audio/wav";
+export const MUSIC_TYPES: readonly MusicType[] = [...AUDIO_TYPES, "audio/mpeg", "audio/wav"];
 
 export interface Heard<T extends MusicType = AudioType> {
   type: T;
@@ -37,6 +38,8 @@ export function sniffAudio(bytes: Uint8Array): Heard | null {
 }
 
 export function sniffMusic(bytes: Uint8Array): Heard<MusicType> | null {
+  const wav = wavParts(bytes);
+  if (wav) return { type: "audio/wav", seconds: sane(wav.data.length / wav.each) };
   return sniffAudio(bytes) ?? mp3(bytes);
 }
 
@@ -236,4 +239,58 @@ export function mp3Runs(b: Uint8Array): { from: number; to: number; seconds: num
 function mp3(b: Uint8Array): Heard<MusicType> | null {
   const runs = mp3Runs(b);
   return runs.length ? { type: "audio/mpeg", seconds: sane(runs.reduce((s, r) => s + r.seconds, 0)) } : null;
+}
+
+/**
+ * Part of an MP3: the frames that fall in it, as they are. Nothing is taken
+ * apart and put together again, so it costs nothing and sounds the same. Null
+ * if there is not that much of it.
+ */
+export function mp3Cut(b: Uint8Array, start: number, length: number): Uint8Array<ArrayBuffer> | null {
+  const parts: Uint8Array[] = [];
+  let at = 0, size = 0;
+  for (const run of mp3Runs(b)) {
+    let from = -1, i = run.from;
+    for (let f = frame(b, i); f && i < run.to && at < start + length; f = frame(b, i)) {
+      // Whichever frame's middle is inside it.
+      const mid = at + f.seconds / 2;
+      if (from < 0 && mid >= start) from = i;
+      if (mid >= start + length) break;
+      at += f.seconds;
+      i += f.size;
+    }
+    if (from >= 0 && i > from) {
+      parts.push(b.subarray(from, i));
+      size += i - from;
+    }
+  }
+  if (at < start + length - 0.1) return null;
+  const out = new Uint8Array(size);
+  let to = 0;
+  for (const p of parts) {
+    out.set(p, to);
+    to += p.length;
+  }
+  return out;
+}
+
+/** What a WAV says it holds, and where. `each` is how many bytes a second takes. */
+export function wavParts(b: Uint8Array): { kind: number; bits: number; each: number; format: Uint8Array; data: Uint8Array } | null {
+  if (b.length < 44 || ascii(b, 0, 4) !== "RIFF" || ascii(b, 8, 4) !== "WAVE") return null;
+  const view = new DataView(b.buffer, b.byteOffset, b.byteLength);
+  let format: Uint8Array | null = null;
+  for (let at = 12; at + 8 <= b.length; ) {
+    const name = ascii(b, at, 4), size = view.getUint32(at + 4, true), body = at + 8;
+    if (name === "fmt " && size >= 16 && body + 16 <= b.length) format = b.subarray(body, body + 16);
+    if (name === "data") {
+      if (!format) return null;
+      const f = new DataView(format.buffer, format.byteOffset, 16);
+      const each = f.getUint32(8, true), block = f.getUint16(12, true);
+      if (!each || !block) return null;
+      const held = Math.min(size, b.length - body);
+      return { kind: f.getUint16(0, true), bits: f.getUint16(14, true), each, format, data: b.subarray(body, body + held - (held % block)) };
+    }
+    at = body + size + (size & 1);
+  }
+  return null;
 }

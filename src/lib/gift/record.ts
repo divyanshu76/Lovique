@@ -22,8 +22,9 @@ import type { AudioType, MusicType } from "./audio";
 import type { Capsule } from "./capsule";
 import type { Secret } from "./extras";
 
-/** 3 added `secret`, `voice` and `capsule`, and 4 `music`. A record without them reads as null. */
-export const RECORD_VERSION = 4;
+/** 3 added `secret`, `voice` and `capsule`, and 4 `music`. A record without them reads as null.
+    5 has which part of a song it is. */
+export const RECORD_VERSION = 5;
 
 export interface GiftRecord {
   v: number;
@@ -47,8 +48,8 @@ export interface GiftRecord {
   /** Words hidden in the portrait. Sent on their own, and only when looked for. */
   secret: Secret | null;
   voice: { key: string; type: AudioType; seconds: number; peaks: number[] } | null;
-  /** One of the catalogue, by name, or a file that came with the gift. */
-  music: { kind: "track"; id: string } | { kind: "own"; key: string; type: MusicType; seconds: number; title: string } | null;
+  /** Part of one of the catalogue, by name, or a part that came with the gift. */
+  music: { kind: "track"; id: string; start: number; length: number } | { kind: "own"; key: string; type: MusicType; seconds: number; title: string } | null;
   /** Null for an ordinary gift, which is open from the moment it is made. */
   capsule: Capsule | null;
 }

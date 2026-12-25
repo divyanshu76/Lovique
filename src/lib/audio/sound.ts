@@ -39,7 +39,8 @@ export class Sound<S extends SoundState = SoundState> implements Speaker {
   private heard = new Set<() => void>();
   private over = false;
 
-  constructor(private src: string, first: S, private noun: string) {
+  /** `src` may be a way of making it, for what is only worth making if it is played. */
+  constructor(private src: string | (() => string), first: S, private noun: string) {
     this.state = first;
   }
 
@@ -48,6 +49,10 @@ export class Sound<S extends SoundState = SoundState> implements Speaker {
     this.heard.add(fn);
     return () => void this.heard.delete(fn);
   };
+  private get from() {
+    if (typeof this.src !== "string") this.src = this.src();
+    return this.src;
+  }
   protected say(change: Partial<S>) {
     this.state = { ...this.state, trouble: null, ...change };
     for (const fn of this.heard) fn();
@@ -95,7 +100,7 @@ export class Sound<S extends SoundState = SoundState> implements Speaker {
   protected make(): HTMLAudioElement {
     const audio = new Audio();
     audio.preload = "none";
-    audio.src = this.src;
+    audio.src = this.from;
     const on = (type: string, fn: () => void) => audio.addEventListener(type, () => audio === this.audio && fn());
     const quiet = () => this.state.at === "trouble" || this.state.at === "blocked";
     on("playing", () => this.put({ at: "playing" }));
@@ -117,7 +122,7 @@ export class Sound<S extends SoundState = SoundState> implements Speaker {
     leaveFloor(this);
     this.put({ at: "trouble", trouble: `The ${this.noun} could not be played.` });
     if (name === "NotAllowedError") return this.put({ at: "trouble", trouble: "Your browser stopped it. Press play once more." });
-    const status = await fetch(this.src, { headers: { range: "bytes=0-1" }, cache: "no-store" }).then((r) => r.status, () => 0);
+    const status = await fetch(this.from, { headers: { range: "bytes=0-1" }, cache: "no-store" }).then((r) => r.status, () => 0);
     if (audio !== this.audio) return; // they have already tried again
     this.put({
       at: "trouble",

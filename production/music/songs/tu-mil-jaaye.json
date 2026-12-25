@@ -1,0 +1,66 @@
+{
+  "id": "tu-mil-jaaye",
+  "title": "Tu Mil Jaaye",
+  "artist": "Arijit Singh, Sachin-Jigar",
+  "isrc": null,
+  "master": {
+    "file": "KING_Tu_Mil_Jaaye_(Audio)_Shah_Rukh_Khan_Sachin-Jigar,Arijit,Ed_Sheeran,Madhubanti,Kumaar.wav",
+    "seconds": 315.05,
+    "rate": 44100,
+    "channels": 2,
+    "bits": 16,
+    "bytes": 55574606,
+    "sha256": "64677aa44f4d5b9e13068ddb056e6c8809e81b6808f14ffd641f3b2179291c45",
+    "use": [
+      0,
+      315.05
+    ],
+    "match": "likely",
+    "why": "Named for the song, the film and the singers, and as long as the published recording."
+  },
+  "audio": {
+    "key": "songs/tu-mil-jaaye/audio.mp3",
+    "type": "audio/mpeg",
+    "seconds": 315.1
+  },
+  "artwork": {
+    "key": "songs/tu-mil-jaaye/cover.webp",
+    "type": "image/webp",
+    "by": "LOVIQUE"
+  },
+  "recording": {
+    "status": "not licensed",
+    "holder": "",
+    "reference": "",
+    "allows": []
+  },
+  "composition": [
+    {
+      "status": "not licensed",
+      "holder": "",
+      "reference": "",
+      "allows": []
+    }
+  ],
+  "synchronization": {
+    "status": "not licensed"
+  },
+  "territory": [],
+  "from": null,
+  "until": null,
+  "upload": {
+    "status": "not uploaded",
+    "on": null
+  },
+  "verification": {
+    "status": "not verified",
+    "by": "",
+    "on": null
+  },
+  "ask": {
+    "label": "T-Series (Super Cassettes Industries)",
+    "listed": "Sachin-Jigar, Arijit Singh, Ed Sheeran, Madhubanti Bagchi & Kumaar, from the film KING, 2026-12-21",
+    "seconds": 315.0,
+    "read": "iTunes listing for India, 2026-12-25. A credit is not leave."
+  }
+}

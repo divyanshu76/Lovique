@@ -90,14 +90,28 @@ export function listening() {
   window.__heard = {
     playing: () => all.filter((a) => !a.paused && !a.ended).map((a) => new URL(a.src).pathname),
     held: () => held.size,
-    now: () => all.find((a) => !a.paused),
+    now: () => all.find((a) => !a.paused) ?? all.findLast((a) => a.src),
   };
 }
 export const playing = (page) => page.evaluate(() => window.__heard.playing());
+/**
+ * Where in the test tone the music is, this many seconds into what is playing,
+ * and how long that is. The tone begins at 300 Hz and rises by so many a second,
+ * so it is the sound itself that is asked, and not what the player says of it.
+ */
+export const pitch = (page, at, rise = 30) =>
+  page.evaluate(async ([at, rise]) => {
+    const bytes = await (await fetch(window.__heard.now().src)).arrayBuffer();
+    const song = await new OfflineAudioContext(1, 1, 44100).decodeAudioData(bytes);
+    const x = song.getChannelData(0), from = Math.round((at - 0.1) * 44100);
+    let first = -1, last = -1, n = 0;
+    for (let i = Math.max(1, from); i < from + 8820; i++) if (x[i - 1] < 0 && x[i] >= 0) { if (first < 0) first = i; else n++; last = i; }
+    return [((n * 44100) / (last - first) - 300) / rise, song.duration];
+  }, [at, rise]);
 /** Whatever on the player is on top of something else, or too small for a thumb. */
 export const crowded = (page) =>
   page.evaluate(() => {
-    const all = [...document.querySelectorAll(".tt-key, .tt-power .switch, .tt-power > span, .tt-slider, .tt-time, .songs-acts > *, .melody-acts > *")].map((e) => {
+    const all = [...document.querySelectorAll(".tt-key, .tt-power .switch, .tt-power > span, .tt-slider, .tt-time, .songs-acts > *, .clip-acts > *, .clip-says dd, .clip-head > *, .melody-acts > *")].map((e) => {
       const r = document.createRange();
       r.selectNodeContents(e); // the words themselves, which may be wider than their box
       const a = e.getBoundingClientRect(), b = e.matches("span") ? r.getBoundingClientRect() : a;

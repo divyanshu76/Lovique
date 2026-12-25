@@ -17,6 +17,9 @@ Anthropic, at the request of the site's owner. That code is [`originals.py`](ori
 | `moonlight-folded.m4a` | 68.5 s | `4c7ac737e3dd8f49792e82597e880478a10129f8ba9a3a70d491b55790c5313a` |
 | `the-long-way-to-you.m4a` | 68.6 s | `5a04b9deee6636fe7e786e9d0c35a623aeba05111584fcf0aafa4f93b28e9ff2` |
 
+**They cannot be chosen any more.** Since the eleven songs came they are not on the shelf. The files stay in
+`public/music` because gifts sealed for a day to come may have one of them, and still play it.
+
 What this does not settle: how far copyright covers work made with AI differs between countries, so
 the owner may not be able to stop others from copying these. And a tune written without copying can
 still happen to resemble an existing one. No search for that has been made.

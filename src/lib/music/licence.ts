@@ -1,46 +1,47 @@
 /**
- * What has to be written down before one of the films' songs may be played.
+ * What has to be written down before one of the eleven songs may be played.
  *
- * A film's song is two properties and often two owners: the recording, and the
- * words and tune under it. Leave for one is no leave for the other, so each is
+ * A song is two properties and often two owners: the recording, and the words
+ * and tune under it. Leave for one is no leave for the other, so each is
  * written down by itself, and what the site may do is what all of them allow.
- * Nothing is assumed. A date, a place or a use that is not there is a no.
+ * Nothing is assumed. A date, a place or a use that is not there is a no, and
+ * so is a file that is there with nothing said about it.
  *
- *   { "id": "kesariya", "title": "…", "film": "…", "singers": ["…"], "isrc": "…",
- *     "file": { "type": "audio/mp4", "seconds": 84, "bytes": 1350000, "sha256": "…" },
- *     "recording": { "holder": "…", "reference": "…", "allows": ["host", "stream", "commercial"] },
- *     "works": [{ "holder": "…", "reference": "…", "allows": ["host", "stream", "commercial"] }],
- *     "cover": { "type": "image/jpeg", "bytes": 90000, "sha256": "…",
- *                "holder": "…", "reference": "…", "allows": ["host", "show", "commercial"] },
- *     "where": ["IN"], "from": "2027-01-01", "until": "2028-01-01",
- *     "checked": { "by": "…", "on": "2026-12-30" } }
+ *   { "id": "khat", "title": "Khat", "artist": "Navjot Ahuja", "isrc": "…",
+ *     "audio": { "key": "songs/khat/audio.mp3", "type": "audio/mpeg",
+ *                "seconds": 294.9, "bytes": 5898240, "sha256": "…", "heights": "…" },
+ *     "artwork": { "key": "songs/khat/cover.webp", "type": "image/webp", "bytes": 21000, "sha256": "…" },
+ *     "recording": { "status": "licensed", "holder": "…", "reference": "…", "allows": ["host", "stream", "commercial"] },
+ *     "composition": [{ "status": "licensed", "holder": "…", "reference": "…", "allows": ["host", "stream", "commercial"] }],
+ *     "synchronization": { "status": "not licensed" },
+ *     "territory": ["IN"], "from": "2027-01-01", "until": "2028-01-01",
+ *     "upload": { "status": "uploaded", "on": "2026-12-30" },
+ *     "verification": { "status": "verified", "by": "…", "on": "2026-12-30" } }
  *
- * Artwork is a third property. Without "cover" the song has the picture drawn
- * for it here. `npm run song` fills in sizes and fingerprints.
+ * The artwork is LOVIQUE's own and needs nobody's leave. It is kept beside the
+ * song so that a folder has everything of one song in it, and the site shows
+ * the copy that it was built with.
  *
  * It cannot tell whether any of it is so. It can only refuse what is not said.
  */
-import { MUSIC_TYPES } from "@/lib/gift/audio";
 import type { Terms } from "./catalogue";
+import { CLIP, isHeights } from "./clip";
 
 /** Keep a copy; send it to whoever is listening; do so on a site that is a business. */
 const TO_PLAY = ["host", "stream", "commercial"] as const;
 /** Set pictures to it, and give out the video that comes of it. */
 const TO_FILM = "sync";
-/** The same for a picture, which is shown and not played. */
-const TO_SHOW = ["host", "show", "commercial"] as const;
 
-/** The host sends back 4.5 MB at the most, and a song goes in one piece. */
-export const LARGEST = 4 * 1024 * 1024;
-export const LARGEST_COVER = 300 * 1024;
-export const COVER_TYPES: readonly string[] = ["image/jpeg", "image/png", "image/webp"];
+/** A whole song, at more than is needed. Only parts of it are ever sent anywhere. */
+export const LARGEST = 16 * 1024 * 1024;
 
-/** A file, and how to know it for the one that was agreed on. */
-export interface Kept { type: string; bytes: number; sha256: string }
+export const audioKey = (id: string) => `songs/${id}/audio.mp3`;
+export const artworkKey = (id: string) => `songs/${id}/cover.webp`;
+export const recordKey = (id: string) => `songs/${id}/song.json`;
 
-export interface Licence extends Omit<Terms, "art"> {
-  audio: Kept;
-  cover: Kept | null;
+export interface Licence extends Terms {
+  bytes: number;
+  sha256: string;
   from: number;
   until: number;
 }
@@ -59,47 +60,40 @@ export function readLicence(id: string, raw: unknown): { licence: Licence; wrong
 
   need(o.id === id, `id has to be "${id}"`);
   need(said(o.title), "title has to say what it is called");
-  need(said(o.film), "film has to say which film it is from");
-  const singers: unknown[] = Array.isArray(o.singers) ? o.singers : [];
-  need(singers.length > 0 && singers.every(said), "singers has to be a list of who sings");
-
-  const kept = (v: unknown, name: string, types: readonly string[], most: number): Kept => {
-    const { type, bytes, sha256 } = thing(v);
-    need(types.includes(String(type)), `${name}.type has to be one of ${types.join(", ")}`);
-    need(typeof bytes === "number" && Number.isInteger(bytes) && bytes > 0 && bytes <= most, `${name}.bytes has to be its size, ${most} at the most`);
-    need(typeof sha256 === "string" && /^[0-9a-f]{64}$/.test(sha256), `${name}.sha256 has to be its fingerprint`);
-    return { type: String(type), bytes: Number(bytes), sha256: String(sha256) };
-  };
-  const audio = kept(o.file, "file", MUSIC_TYPES, LARGEST);
-  const { seconds } = thing(o.file);
-  need(typeof seconds === "number" && seconds > 0 && seconds < 3600, "file.seconds has to be how long it is");
+  need(said(o.artist), "artist has to say who it is by");
   need(typeof o.isrc === "string" && /^[A-Z]{2}[A-Z0-9]{3}\d{7}$/.test(o.isrc), "isrc has to be the code of the recording that was agreed on");
 
+  const { key, type, seconds, bytes, sha256, heights } = thing(o.audio);
+  need(key === audioKey(id), `audio.key has to be "${audioKey(id)}"`);
+  // Parts are cut from it as it is, and that can only be done to one of these.
+  need(type === "audio/mpeg", "audio.type has to be audio/mpeg");
+  need(typeof seconds === "number" && seconds >= CLIP.least && seconds < 3600, "audio.seconds has to be how long it is");
+  need(typeof bytes === "number" && Number.isInteger(bytes) && bytes > 0 && bytes <= LARGEST, `audio.bytes has to be its size, ${LARGEST} at the most`);
+  need(typeof sha256 === "string" && /^[0-9a-f]{64}$/.test(sha256), "audio.sha256 has to be its fingerprint");
+  need(isHeights(heights), "audio.heights has to be there. `npm run song -- import` writes it");
+  need(thing(o.artwork).key === artworkKey(id), `artwork.key has to be "${artworkKey(id)}"`);
+
   const films: boolean[] = [];
-  const grant = (v: unknown, name: string, uses: readonly string[], more: readonly string[] = []) => {
+  const grant = (v: unknown, name: string) => {
     const g = thing(v);
     const allows: unknown[] = Array.isArray(g.allows) ? g.allows : [];
+    need(g.status === "licensed", `${name}.status has to be "licensed", and it is ${JSON.stringify(g.status ?? null)}`);
     need(said(g.holder), `${name}.holder has to say who gave leave`);
     need(said(g.reference), `${name}.reference has to say which agreement`);
-    for (const use of uses) need(allows.includes(use), `${name}.allows does not have "${use}"`);
-    for (const use of allows) need([...uses, ...more].includes(String(use)), `${name}.allows has "${String(use)}", which means nothing here`);
-    return allows;
+    for (const use of TO_PLAY) need(allows.includes(use), `${name}.allows does not have "${use}"`);
+    for (const use of allows) need([...TO_PLAY, TO_FILM].includes(use as never), `${name}.allows has "${String(use)}", which means nothing here`);
+    films.push(allows.includes(TO_FILM));
   };
-  const toPlay = (v: unknown, name: string) => films.push(grant(v, name, TO_PLAY, [TO_FILM]).includes(TO_FILM));
-  toPlay(o.recording, "recording");
-  const works: unknown[] = Array.isArray(o.works) ? o.works : [];
-  need(works.length > 0, "works has to say who gave leave for the words and the tune");
-  works.forEach((w, i) => toPlay(w, `works[${i}]`));
+  grant(o.recording, "recording");
+  const works: unknown[] = Array.isArray(o.composition) ? o.composition : [];
+  need(works.length > 0, "composition has to say who gave leave for the words and the tune");
+  works.forEach((w, i) => grant(w, `composition[${i}]`));
+  const sync = thing(o.synchronization).status;
+  need(sync === "licensed" || sync === "not licensed", 'synchronization.status has to be "licensed" or "not licensed"');
 
-  let cover: Kept | null = null;
-  if (o.cover !== undefined && o.cover !== null) {
-    cover = kept(o.cover, "cover", COVER_TYPES, LARGEST_COVER);
-    grant(o.cover, "cover", TO_SHOW);
-  }
-
-  const places: unknown[] = Array.isArray(o.where) ? o.where : [];
-  const world = o.where === "world";
-  need(world || (places.length > 0 && places.every((p) => typeof p === "string" && /^[A-Z]{2}$/.test(p))), 'where has to be "world", or a list of countries such as ["IN"]');
+  const places: unknown[] = Array.isArray(o.territory) ? o.territory : [];
+  const world = o.territory === "world";
+  need(world || (places.length > 0 && places.every((p) => typeof p === "string" && /^[A-Z]{2}$/.test(p))), 'territory has to be "world", or a list of countries such as ["IN"]');
 
   const from = day(o.from);
   const until = o.until === "no end" ? Infinity : day(o.until);
@@ -107,17 +101,17 @@ export function readLicence(id: string, raw: unknown): { licence: Licence; wrong
   need(!Number.isNaN(until), 'until has to be the day it stops, as 2028-01-01, or "no end"');
   need(!(until <= from), "until has to come after from");
 
-  const checked = thing(o.checked);
-  need(said(checked.by) && !Number.isNaN(day(checked.on)), "checked has to say who read the agreements, and on what day");
+  const upload = thing(o.upload), checked = thing(o.verification);
+  need(upload.status === "uploaded", 'upload.status has to be "uploaded". `npm run song -- check` says so in the copy that goes up last');
+  need(checked.status === "verified" && said(checked.by) && !Number.isNaN(day(checked.on)), 'verification has to be "verified", and say who read the agreements and on what day');
 
   if (wrong.length) return { licence: null, wrong };
   return {
     wrong: [],
     licence: {
-      title: o.title as string, film: o.film as string, by: (singers as string[]).join(", "),
-      audio, cover, from, until, seconds: seconds as number,
+      seconds: seconds as number, heights: heights as string, bytes: bytes as number, sha256: sha256 as string, from, until,
       // A video can be sent anywhere, so leave for some places is not enough for it.
-      sync: world && films.every(Boolean),
+      sync: sync === "licensed" && world && films.every(Boolean),
       ...(world ? {} : { where: places as string[] }),
     },
   };

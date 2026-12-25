@@ -1,0 +1,66 @@
+{
+  "id": "barsaat",
+  "title": "Barsaat",
+  "artist": "Banjaare",
+  "isrc": null,
+  "master": {
+    "file": "Barsaat_-_Banjaare_(Official_Video).wav",
+    "seconds": 185.39,
+    "rate": 44100,
+    "channels": 2,
+    "bits": 16,
+    "bytes": 32702542,
+    "sha256": "5a8a1de41a5dc3cbf70c70e921afde9fb3178208ffce4b519964644bdf6fa3b4",
+    "use": [
+      0,
+      185.39
+    ],
+    "match": "likely",
+    "why": "Named for the song and the singer, and as long as the published recording."
+  },
+  "audio": {
+    "key": "songs/barsaat/audio.mp3",
+    "type": "audio/mpeg",
+    "seconds": 185.4
+  },
+  "artwork": {
+    "key": "songs/barsaat/cover.webp",
+    "type": "image/webp",
+    "by": "LOVIQUE"
+  },
+  "recording": {
+    "status": "not licensed",
+    "holder": "",
+    "reference": "",
+    "allows": []
+  },
+  "composition": [
+    {
+      "status": "not licensed",
+      "holder": "",
+      "reference": "",
+      "allows": []
+    }
+  ],
+  "synchronization": {
+    "status": "not licensed"
+  },
+  "territory": [],
+  "from": null,
+  "until": null,
+  "upload": {
+    "status": "not uploaded",
+    "on": null
+  },
+  "verification": {
+    "status": "not verified",
+    "by": "",
+    "on": null
+  },
+  "ask": {
+    "label": "Sony Music Entertainment India",
+    "listed": "Banjaare & Roni, Barsaat - Single, 2026-07-09",
+    "seconds": 185.3,
+    "read": "iTunes listing for India, 2026-12-25. A credit is not leave."
+  }
+}

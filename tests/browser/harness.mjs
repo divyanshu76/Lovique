@@ -1,7 +1,7 @@
 /** The built site, a stand-in bucket behind it, a clock to turn, and Chrome. */
 import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -12,25 +12,26 @@ import { SONGS, openBucket } from "../bucket.mjs";
 export const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 const read = (at) => readFileSync(path.join(ROOT, at));
 
-export const KNOWN = JSON.parse(read("production/music/recordings.json")).songs;
+const FOLDER = path.join(ROOT, "production/music/songs");
+/** What is written down about each of the eleven, by its id. */
+export const KNOWN = Object.fromEntries(readdirSync(FOLDER).map((f) => [f.slice(0, -5), JSON.parse(readFileSync(path.join(FOLDER, f), "utf8"))]));
 export const PLAY = ["host", "stream", "commercial"];
-/** One of the site's own pictures, in place of artwork. */
-export const ART = read("public/envelope/cast.webp");
-/** As if leave had been given: a tone in place of the song, and an agreement with nobody. */
-export function license(bucket, id, allows, art) {
-  const { title, film, singers } = KNOWN[id];
-  const from = { holder: "Test", reference: "T" };
+/** Ninety seconds of one tone that rises by 30 Hz a second from 300, so that how high it is says where in it one is. */
+export const RAMP = read("tests/audio/ramp.mp3");
+/** Loud and soft along the way, to have something to look at. */
+export const HEIGHTS = Array.from({ length: 600 }, (_, i) => "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_"[Math.round(12 + 40 * Math.abs(Math.sin(i / 47)) * (0.6 + 0.4 * Math.abs(Math.sin(i * 1.7))))]).join("");
+/** As if leave had been given: that tone in place of the song, and an agreement with nobody. */
+export function license(bucket, id, allows = PLAY, more = {}) {
+  const from = { status: "licensed", holder: "Test", reference: "T", allows };
   const put = (name, bytes) => void bucket.songs.set(`songs/${id}/${name}`, { type: "x", bytes });
-  const kept = (type, bytes) => ({ type, bytes: bytes.length, sha256: createHash("sha256").update(bytes).digest("hex") });
-  const tone = read("tests/audio/tagged.mp3");
-  put("audio", tone);
-  if (art) put("cover", art);
+  put("audio.mp3", RAMP);
   put("song.json", Buffer.from(JSON.stringify({
-    id, title, film, singers, isrc: "ZZTST2600001",
-    file: { ...kept("audio/mpeg", tone), seconds: 6 },
-    recording: { ...from, allows }, works: [{ ...from, allows }],
-    ...(art ? { cover: { ...from, ...kept("image/webp", art), allows: ["host", "show", "commercial"] } } : {}),
-    where: "world", from: "2020-01-01", until: "no end", checked: { by: "Test", on: "2020-01-01" },
+    ...KNOWN[id], isrc: "ZZTST2600001",
+    audio: { key: `songs/${id}/audio.mp3`, type: "audio/mpeg", seconds: 90, bytes: RAMP.length, sha256: createHash("sha256").update(RAMP).digest("hex"), heights: HEIGHTS },
+    recording: from, composition: [from], synchronization: { status: allows.includes("sync") ? "licensed" : "not licensed" },
+    territory: "world", from: "2020-01-01", until: "no end",
+    upload: { status: "uploaded", on: "2020-01-01" }, verification: { status: "verified", by: "Test", on: "2020-01-01" },
+    ...more,
   })));
 }
 const freePort = () =>

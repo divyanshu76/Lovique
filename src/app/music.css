@@ -19,6 +19,8 @@
   border-radius: 50%;
   box-shadow: 0 0 0 1px #0b0c0d, 0 0 0 2px rgb(255 255 255 / 0.07);
 }
+/* The paper's edge and the hole in it, over the picture, and turning with it. */
+.vinyl-label > svg { position: absolute; inset: 0; width: 100%; height: 100%; }
 /* A hair larger than its frame, or a line of what is behind shows at the edge. */
 .song-art { display: block; width: 100%; height: 100%; object-fit: cover; scale: 1.03; }
 /* Two long wedges of light and a faint third. Not on the paper of the label. */
@@ -70,6 +72,8 @@
   background: radial-gradient(circle at 50% 50%, #c9b29b 60%, #dcc3ab 94%, #ecd6c0);
   box-shadow: inset 3px 5px 9px rgb(120 84 60 / 0.42), inset -2px -3px 5px rgb(255 255 255 / 0.5), 1px 1px 1px rgb(255 255 255 / 0.9);
 }
+/* The dots round a platter's edge, that a lamp makes stand still at the right speed. */
+.tt-dots { position: absolute; left: 2.9%; top: 3.87%; width: 69.2%; fill: none; stroke: #8f7660; stroke-width: 0.9; stroke-linecap: round; stroke-dasharray: 0 2.55; opacity: 0.55; }
 .tt-record {
   position: absolute;
   left: 5%;
@@ -169,7 +173,6 @@
 /* --- the shelf --------------------------------------------------------------- */
 
 .songs { width: min(50rem, calc(100vw - 1.5rem)); max-height: calc(100dvh - 1.5rem); }
-.songs-sheet[data-deck="true"] { max-width: 34rem; margin-inline: auto; }
 .songs-sub { margin-top: 0.15rem; font: italic 1rem / 1.45 var(--font-brand); color: var(--ink-2); }
 .songs .how-head h2:focus { outline: none; }
 .songs-find { margin-top: 1.1rem; }
@@ -206,8 +209,13 @@
 }
 .songs-own h3, .songs-shelf { font: 600 1.12rem / 1.3 var(--font-brand); }
 .songs-own p { margin-top: 0.15rem; font-size: 0.84rem; line-height: 1.5; color: var(--ink-2); }
+.songs-own { grid-template-columns: 3.4rem minmax(0, 1fr) auto; }
+.songs-own-disc { overflow: hidden; width: 3.4rem; height: 3.4rem; border-radius: 1rem; box-shadow: 1px 2px 5px rgb(80 101 80 / 0.3); }
 .songs-own .notice { grid-column: 1 / -1; margin: 0; color: #8c3f32; }
-@media (max-width: 34rem) { .songs-own { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 34rem) {
+  .songs-own { grid-template-columns: 3.4rem minmax(0, 1fr); }
+  .songs-own .btn { grid-column: 1 / -1; }
+}
 
 .songs-shelf { margin-top: 1.5rem; }
 .songs-note { margin-top: 0.2rem; font-size: 0.85rem; line-height: 1.5; color: var(--ink-2); }
@@ -256,6 +264,7 @@
 .song-does { display: flex; flex-wrap: wrap; align-items: center; align-self: start; gap: 0.2rem 0.7rem; font-size: 0.8rem; font-weight: 700; }
 .song-hear { display: inline-flex; align-items: center; gap: 0.25rem; color: #8c3f32; }
 .song-hear svg { width: 1rem; height: 1rem; }
+.songs-note[data-known="false"] { visibility: hidden; }
 .song-not { font-weight: 500; color: var(--ink-2); }
 .song-chosen { padding: 0.05rem 0.55rem; border-radius: 999px; color: #fff; background: #97503f; }
 .song-why { padding: 0 0.95rem 0.95rem; font-size: 0.85rem; line-height: 1.5; color: var(--ink-2); }
@@ -267,6 +276,87 @@
 }
 
 .songs-player { display: grid; gap: 1rem; }
+.songs-player > *, .songs-cut > * { min-width: 0; }
+.songs-cut { display: grid; align-content: start; gap: 0.9rem; }
+.songs-file { font-size: 0.92rem; font-weight: 600; line-height: 1.4; overflow-wrap: anywhere; }
+.songs-file span { display: block; font-size: 0.8rem; font-weight: 500; color: var(--ink-2); }
+/* Side by side where there is room, so that the record is seen while the part is chosen. */
+@media (min-width: 48rem) {
+  .songs-player { grid-template-columns: minmax(0, 20rem) minmax(0, 1fr); gap: 1.1rem 1.5rem; }
+  .songs-player .how-head { grid-column: 1 / -1; }
+  .songs-player .tt { align-self: start; }
+}
+
+/* --- choosing the part ----------------------------------------------------------- */
+
+.clip { display: grid; gap: 0.5rem; }
+.clip-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0.2rem 1rem; }
+.clip-head h3 { font: 600 1.12rem / 1.3 var(--font-brand); }
+.clip-limit { padding: 0.1rem 0.7rem; border-radius: 999px; font-size: 0.8rem; font-weight: 600; color: var(--ink-2); background: var(--clay-sunken); }
+.clip-limit[data-full="true"] { color: #6d392f; background: #f6d3c6; }
+.clip svg { display: block; width: 100%; height: 100%; }
+.clip path { fill: none; stroke: #a9b5a6; stroke-width: 0.62; }
+
+.clip-all, .clip-near { position: relative; overflow: hidden; border-radius: 0.95rem; background: var(--clay-sunken); box-shadow: var(--clay-well); }
+.clip-all { height: 2.75rem; }
+.clip-all > svg { padding: 0.45rem 0; }
+.clip-all input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.clip-window {
+  position: absolute;
+  inset-block: 0.2rem;
+  left: var(--from);
+  width: max(var(--wide), 0.6rem);
+  border-radius: 0.5rem;
+  background: rgb(229 154 134 / 0.42);
+  box-shadow: inset 0 0 0 2px #cf7f6c;
+}
+.clip-all:has(input:focus-visible) { outline: 3px solid #4d8796; outline-offset: 2px; }
+.clip-ends { display: flex; justify-content: space-between; padding: 0 0.3rem; font-size: 0.76rem; font-variant-numeric: tabular-nums; color: var(--ink-2); }
+
+.clip-near { height: 7rem; }
+.clip-strip { position: relative; height: 100%; }
+.clip-strip > svg { position: absolute; inset: 0; padding: 0.7rem 0; pointer-events: none; }
+.clip-chosen { clip-path: inset(0 var(--after) 0 var(--from)); }
+.clip-chosen path { stroke: #b9604c; }
+.clip-part {
+  position: absolute;
+  inset-block: 0;
+  left: var(--from);
+  width: var(--wide);
+  background: rgb(243 195 178 / 0.5);
+  box-shadow: inset 0 3px 0 #cf7f6c, inset 0 -3px 0 #cf7f6c;
+  cursor: grab;
+}
+.clip-near[data-held="all"] .clip-part { cursor: grabbing; background: rgb(243 195 178 / 0.68); }
+/* As wide as a thumb, and drawn narrower than it is. */
+.clip-grip { position: absolute; inset-block: 0; z-index: 1; display: grid; width: 2.75rem; justify-items: end; cursor: ew-resize; }
+.clip-grip[data-end="start"] { left: calc(var(--from) - 1.95rem); }
+.clip-grip[data-end="end"] { right: calc(var(--after) - 1.95rem); justify-items: start; }
+.clip-grip span {
+  position: relative;
+  width: 0.8rem;
+  height: 100%;
+  border-radius: 0.5rem 0 0 0.5rem;
+  background: linear-gradient(90deg, #dd927e, #c87460);
+  box-shadow: inset 1px 1px 1.5px rgb(255 255 255 / 0.6), 0 2px 6px rgb(101 60 48 / 0.35);
+}
+.clip-grip[data-end="end"] span { border-radius: 0 0.5rem 0.5rem 0; }
+.clip-grip span::after { content: ""; position: absolute; inset: 50% auto auto 50%; width: 2px; height: 1.5rem; border-radius: 2px; background: #fff6ea; translate: -50% -50%; }
+.clip-part, .clip-grip { touch-action: none; -webkit-tap-highlight-color: transparent; user-select: none; }
+.clip-part:focus, .clip-grip:focus { outline: none; }
+.clip-part:focus-visible { box-shadow: inset 0 0 0 3px #4d8796; }
+.clip-grip:focus-visible span { outline: 3px solid #4d8796; outline-offset: -1px; }
+.clip-most { position: absolute; inset-block: 0; border-left: 2px dashed rgb(101 113 102 / 0.6); pointer-events: none; }
+.clip-most i { position: absolute; top: 0.25rem; left: 0.3rem; font: 700 0.72rem / 1 var(--font-body); white-space: nowrap; color: var(--ink-2); }
+.clip-needle { position: absolute; inset-block: 0; z-index: 1; width: 2px; margin-left: -1px; background: var(--ink); pointer-events: none; }
+
+.clip-says { display: grid; grid-template-columns: 1fr auto 1fr; gap: 0.5rem; font-variant-numeric: tabular-nums; }
+.clip-says dt { font-size: 0.78rem; color: var(--ink-2); }
+.clip-says dd { margin: 0; font-size: 1.05rem; font-weight: 700; }
+.clip-says > :last-child { text-align: right; }
+.clip-long { padding: 0.15rem 1rem 0.25rem; border-radius: 0.9rem; text-align: center; color: #6d392f; background: #f9ddd2; }
+.clip-long dt { color: inherit; }
+.clip-acts { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.6rem; }
 .songs-player .how-head { align-items: center; }
 .songs-player .songs-note { margin: 0; text-align: center; }
 .songs-acts { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 0.7rem 0.9rem; }

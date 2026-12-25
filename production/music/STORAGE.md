@@ -1,39 +1,45 @@
-# Where the licensed songs live
+# Where the eleven songs live
 
-As of 25 December 2026 this is built and tested against a stand-in, and **the bucket has not been
-made**. Until it is, the twenty film songs stay as they are: listed, and not playable. Who has to
-give leave, and for what, is in [`LICENSING.md`](LICENSING.md).
+As of 25 December 2026 the private bucket `lovique-music` **exists and is empty**, and the site has no key
+for it. So the eleven songs are listed, and none of them plays. Who has to give leave, and for what, is in
+[`LICENSING.md`](LICENSING.md).
 
 ## Two buckets, with nothing in common
 
 | | the gifts | the songs |
 | --- | --- | --- |
-| Bucket | `lovique-gifts`, which exists | a new private one, such as `lovique-music` |
+| Bucket | `lovique-gifts` | `lovique-music`: Asia-Pacific, Standard, no public address, no domain, no CORS rule |
 | Holds | photographs, voices, letters, and songs senders bring themselves | only recordings somebody has licensed to LOVIQUE |
 | Who puts things there | the site, when a gift is made | you, by hand |
 | What the site may do | read, write, delete | **read, and nothing else** |
-| Cleared out | yes, by its lifecycle rules and once a day by the site | never. **Give it no lifecycle rule** |
+| Cleared out | yes, by its lifecycle rules and once a day by the site | never. **Give it no rule that deletes.** The one it was made with only drops uploads left half done |
 | Settings | `R2_BUCKET`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` | `R2_MUSIC_BUCKET`, `R2_MUSIC_ACCESS_KEY_ID`, `R2_MUSIC_SECRET_ACCESS_KEY` |
 
-A song a sender brings is kept with their gift under `music/gift/` in the first bucket, goes when the
-gift goes, and is never in the library or in a video. If both settings name the same bucket, the
-library stays shut.
+What a sender chooses from their device never comes near the second one. The part they chose is kept with
+their gift under `music/gift/` in the first, goes when the gift goes, and is never in the library or in a
+video. If both settings name the same bucket, the library stays shut.
 
 ## A folder for each song
 
 ```
 songs/
-  kesariya/
-    song.json    title, film, singers, ISRC, and everything that was agreed
-    audio        the recording
-    cover        its artwork, only if there is leave for that too
-  tum-hi-ho/
+  khat/
+    song.json     what it is, and everything that was agreed
+    audio.mp3     the whole song, made small enough to play
+    cover.webp    the picture drawn for it here
+  barsaat/
     ...
 ```
 
-The folder is named as the song is in [`catalogue.ts`](../../src/lib/music/catalogue.ts), which has the
-twenty. A folder that is wrong stops that one song and no other. `npm run song` writes all three files,
-so none of it has to be put together by hand.
+The folder is named as the song is in [`catalogue.ts`](../../src/lib/music/catalogue.ts), which has the eleven.
+A folder that is wrong stops that one song and no other. `npm run song` writes all three files.
+
+**The WAV masters do not go there.** Nothing plays from them, and each copy is one more to answer for. They
+stay in `songs/` on your computer, which git ignores, and nothing here ever writes to them. Keep a second
+copy somewhere of your own.
+
+An upload goes straight to R2, so the 4.5 MB that Vercel allows a request has nothing to do with it. A song
+may be 16 MB. The site reads it and sends on only the part that is asked for, at most 30 seconds.
 
 ## What has to hold before one plays
 
@@ -42,28 +48,35 @@ Asked when the page opens, when a gift is made, and again each time the sound is
 - leave to host, stream and do so commercially, for the **recording**
 - the same, separately, for the **words and tune**, from everyone who has a part of them
 - today is within the dates, and the visitor is in a country it covers
-- somebody is named as having read the agreements
+- somebody is named as having read the agreements, and it says that it has been uploaded
 - the file has the size and the fingerprint of the one that was agreed on
 
-The artwork needs its own leave to host, show and do so commercially, and ends with the song.
-Without it the song still plays, with the picture drawn for it here. The song is offered for the MP4
-only if every one of those agreements also has `sync` and covers the whole world.
+The song is offered for the MP4 only if `synchronization` is `licensed` as well, every one of those
+agreements has `sync`, and they cover the whole world.
 
-What the browser is told is the title, film, singers, length, countries and whether a video may have
+What the browser is told is the length, the shape of the sound, the countries and whether a video may have
 it. The agreements themselves are never sent.
 
-## Making the bucket, once
+## The keys, once
 
-1. In Cloudflare, under R2, **create a bucket** called `lovique-music`. Leave public access off, connect
-   no domain, and add no lifecycle rule. Do not touch `lovique-gifts`.
-2. Under **Manage API tokens**, create a token with **Object Read only**, applied to **that bucket
-   only**. Do not reuse the key the gifts have. Note its last day, if you give it one: the songs stop
-   that day.
-3. In Vercel, add the three `R2_MUSIC_…` settings above, for Production only. Paste the keys there
-   yourself, and nowhere else.
-4. Deploy once, so that the site reads the new settings.
+Two keys, for two jobs. Make both yourself, and paste neither into a chat, an issue or a file in here.
 
-After that no song needs a deployment. The account and the address of R2 are the ones the site has.
+1. **For the site, to read.** In Cloudflare, under R2, **Manage API tokens**: a token with **Object Read
+   only**, applied to **`lovique-music` only**. Do not reuse the key the gifts have. If you give it a last
+   day, the songs stop that day.
+2. In Vercel, add these to the project, for **Production only**, marked as sensitive:
+
+   | Name | Value |
+   | --- | --- |
+   | `R2_MUSIC_BUCKET` | `lovique-music` |
+   | `R2_MUSIC_ACCESS_KEY_ID` | the token's access key ID |
+   | `R2_MUSIC_SECRET_ACCESS_KEY` | the token's secret |
+
+   The account is the one the site has, in `R2_ACCOUNT_ID`. Change none of the settings that are there.
+3. Deploy once, so that the site reads them. After that no song needs a deployment.
+4. **For you, to upload.** The dashboard's own upload button needs no key at all. If you use a program
+   instead, give it a second token with **Object Read & Write** on `lovique-music` only, keep it on your
+   computer, and never put it in Vercel.
 
 ## Putting a song in, changing it, taking it out
 
@@ -71,7 +84,8 @@ After that no song needs a deployment. The account and the address of R2 are the
   `songs/<id>/` in the bucket and upload what is in it, `song.json` last. It can be chosen within half
   a minute.
 - **Changed:** check it again and upload all of it again. While the files do not match each other the
-  song does not play.
+  song does not play. A gift keeps where its part begins and how long it is, so a copy that begins somewhere
+  else gives gifts already sent another part.
 - **Out:** delete its `song.json`. It stops within half a minute, in gifts already sent too. Those
   still open, and are silent.
 

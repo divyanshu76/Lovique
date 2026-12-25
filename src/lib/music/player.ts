@@ -16,8 +16,10 @@ export interface MusicState extends SoundState {
 export class MusicSound extends Sound<MusicState> {
   private cutShort = false;
 
-  constructor(src: string, private length: number) {
-    super(src, { ...QUIET, on: true, muted: false, volume: 0.9 }, "song");
+  /** `like` is the player this one takes the place of, whose switch and volume it keeps. */
+  constructor(src: string | (() => string), private length: number, like?: MusicSound) {
+    const { on, muted, volume } = like?.now() ?? { on: true, muted: false, volume: 0.9 };
+    super(src, { ...QUIET, on, muted, volume }, "song");
   }
 
   /** Once, as the letter opens. If the browser says no, it is not asked again. */

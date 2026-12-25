@@ -5,14 +5,15 @@
  */
 import { after, afterEach, before, test } from "node:test";
 import assert from "node:assert/strict";
-import { ART, DESKTOP, PHONE, PLAY, license, openChrome, openSite, uniquePhoto } from "./harness.mjs";
-import { WIDTHS, byThrees, crowd, crowded, deck, keep, listening, overflow, playing, sound } from "./people.mjs";
+import { DESKTOP, PHONE, PLAY, RAMP, license, openChrome, openSite, uniquePhoto } from "./harness.mjs";
+import { WIDTHS, byThrees, crowd, crowded, deck, keep, listening, overflow, pitch, playing, sound } from "./people.mjs";
 
 let site, chrome, mine;
 const { visitor, leave } = crowd(() => chrome);
 before(async () => {
   [site, chrome] = await Promise.all([openSite(), openChrome()]);
   mine = await uniquePhoto(chrome);
+  license(site.bucket, "khat");
 });
 after(async () => {
   await chrome?.close();
@@ -24,12 +25,14 @@ afterEach(async () => {
 });
 
 let n = 0;
-async function send({ own = false, track = "first-rain", voice = false, capsule, passcode, gift = {} } = {}) {
+/** Half a minute into the song, for twenty-five seconds. */
+const PART = { start: 30, length: 25 };
+async function send({ own = false, track = "khat", part = PART, voice = false, capsule, passcode, gift = {} } = {}) {
   const body = new FormData();
   body.set("photo", new Blob([mine.buffer]), "photo.png");
   body.set("gift", JSON.stringify({ recipient: "Mira", sender: "Dev", letterMessage: "You are the best part.", ...gift }));
-  if (own) { body.set("music", JSON.stringify({ title: "Evening Walk", mine: true })); body.set("song", new Blob([sound("tagged.mp3")]), "song"); }
-  else body.set("music", JSON.stringify({ track }));
+  if (own) { body.set("music", JSON.stringify({ title: "Evening Walk", mine: true })); body.set("song", new Blob([RAMP.subarray(0, 12 * 6000)]), "song"); }
+  else body.set("music", JSON.stringify({ track, ...part }));
   if (voice) body.set("voice", new Blob([sound("whole.mp4")]), "voice");
   if (capsule) body.set("capsule", JSON.stringify(capsule));
   if (passcode) body.set("passcode", passcode);
@@ -66,14 +69,17 @@ const toPortrait = async (page) => {
 };
 const at = (page, state) => page.locator(`.gift-music[data-at="${state}"]`).waitFor({ timeout: 15000 });
 
+const songOf = (gift) => `/api/gift/${gift.token}/music`;
+
 test("it begins with the letter, not before, and goes on over the portrait", async () => {
-  const her = await given(await send(), PHONE, { more: { reducedMotion: "no-preference" } });
+  const gift = await send();
+  const her = await given(gift, PHONE, { more: { reducedMotion: "no-preference" } });
   await her.page.waitForTimeout(600);
   assert.deepEqual(her.asked.filter((p) => p.includes("music")), [], "nothing is even fetched until it is opened");
   assert.equal(await her.page.locator(".gift-music").count(), 0);
   await toLetter(her.page);
   await at(her.page, "playing");
-  assert.deepEqual(await playing(her.page), ["/music/first-rain.m4a"]);
+  assert.deepEqual(await playing(her.page), [songOf(gift)]);
   await her.page.getByRole("button", { name: "Turn to your portrait" }).waitFor({ timeout: 20000 });
   keep("gift-letter-playing", await her.page.screenshot());
   await her.page.waitForTimeout(1200);
@@ -84,7 +90,7 @@ test("it begins with the letter, not before, and goes on over the portrait", asy
   keep("gift-portrait-playing", await her.page.screenshot());
   assert.equal((await deck(her.page)).arm, "down");
   // The little record and the big one are the same music.
-  await her.page.getByRole("button", { name: "Pause the music, First Rain" }).click();
+  await her.page.getByRole("button", { name: "Pause the music, Khat" }).click();
   await at(her.page, "paused");
   assert.equal((await deck(her.page)).at, "paused");
   assert.deepEqual(await playing(her.page), []);
@@ -95,17 +101,57 @@ test("it begins with the letter, not before, and goes on over the portrait", asy
   assert.deepEqual(her.wrong, []);
 });
 
-test("a licensed song plays in the gift, from the library, with its artwork on the record", async () => {
-  license(site.bucket, "kesariya", PLAY, ART);
-  const her = await given(await send({ track: "kesariya" }), DESKTOP);
+test("the part that was chosen is what plays: from its beginning, to its end, and no more of the song", async () => {
+  const gift = await send({ part: { start: 52.5, length: 10 } });
+  const her = await given(gift, DESKTOP);
   await toLetter(her.page);
   await at(her.page, "playing");
-  assert.match((await playing(her.page)).join(), /^\/api\/gift\/[^/]+\/music$|^\/api\/music\/kesariya$/);
+  const [first, long] = await pitch(her.page, 0.3);
+  assert.ok(Math.abs(first - 52.8) < 0.35 && Math.abs(long - 10) < 0.12, `${first} for ${long}`);
+  assert.ok(Math.abs((await pitch(her.page, 9.5))[0] - 62) < 0.35);
   await toPortrait(her.page);
+  assert.deepEqual([await her.page.locator(".tt-title").textContent(), await her.page.locator(".tt-line").textContent(), await her.page.locator(".tt-time").last().textContent()], ["Khat", "Navjot Ahuja", "0:10"]);
   await her.page.locator(".gift-words .tt").scrollIntoViewIfNeeded();
-  await her.page.waitForFunction(() => document.querySelector(".gift-words .vinyl-label img")?.naturalWidth > 0, null, { timeout: 8000 });
+  await her.page.waitForFunction(() => { const i = document.querySelector(".gift-words .vinyl-label img"); return i.src.endsWith("/covers/khat.webp") && i.naturalWidth > 0; }, null, { timeout: 8000 });
   keep("gift-licensed", await her.page.screenshot());
+  // It runs out by itself, and stays quiet.
+  await at(her.page, "ended");
+  assert.deepEqual(await playing(her.page), []);
+  await her.page.waitForTimeout(500);
+  assert.equal((await deck(her.page)).arm, "rest");
+  // Whatever else is asked for at that address, it is that part and no other.
+  const sent = async (more) => Buffer.from(await (await fetch(`${gift.api}/music${more}`)).arrayBuffer());
+  const part = await sent("");
+  assert.ok(part.length < RAMP.length / 8);
+  assert.ok(part.equals(await sent("?start=0&length=30")));
   assert.deepEqual([her.wrong, site.bucket.refused], [[], []]);
+});
+
+test("a gift sealed with one of the pieces there were before still plays it", async () => {
+  const gift = await send();
+  const key = `g/${gift.token}.json`;
+  const kept = site.bucket.kept.get(key);
+  site.bucket.kept.set(key, { ...kept, bytes: Buffer.from(JSON.stringify({ ...JSON.parse(kept.bytes), version: 4, music: { kind: "track", id: "first-rain" } })) });
+  const her = await given(gift, DESKTOP);
+  await toLetter(her.page);
+  await at(her.page, "playing");
+  assert.deepEqual(await playing(her.page), ["/music/first-rain.m4a"]);
+  await toPortrait(her.page);
+  assert.equal(await her.page.locator(".tt-title").textContent(), "First Rain");
+});
+
+test("when the leave to play a song ends, the gift goes on without it", async () => {
+  license(site.bucket, "bairan", PLAY, { until: new Date(Date.now() + 5 * 60_000).toISOString() });
+  site.later(1);
+  const gift = await send({ track: "bairan" });
+  assert.equal((await fetch(`${gift.api}/music`)).status, 200);
+  site.later(6);
+  assert.equal((await fetch(`${gift.api}/music`)).status, 404);
+  const her = await given(gift, DESKTOP);
+  await toLetter(her.page);
+  await toPortrait(her.page);
+  assert.equal(await her.page.locator(".tt, .gift-music").count(), 0);
+  assert.deepEqual(her.wrong, []);
 });
 
 test("where the browser says no it asks once, and waits to be pressed", async () => {
@@ -120,7 +166,7 @@ test("where the browser says no it asks once, and waits to be pressed", async ()
   // The letter can still be read from its first word.
   const [card, words] = await her.page.evaluate(() => [document.querySelector(".melody").getBoundingClientRect().bottom, document.querySelector("[data-letter-stage]").firstElementChild.getBoundingClientRect().top]);
   assert.ok(words >= card - 1, `${words} is under ${card}`);
-  await her.page.getByRole("button", { name: "Play the music" }).click();
+  await her.page.getByRole("button", { name: "Tap to Play" }).click();
   await at(her.page, "playing");
   assert.equal((await playing(her.page)).length, 1);
 
@@ -132,7 +178,7 @@ test("where the browser says no it asks once, and waits to be pressed", async ()
   await him.page.locator(".melody").waitFor({ state: "detached" });
   await toPortrait(him.page);
   assert.equal(await him.page.evaluate(() => window.__tries), 1, "told not now, it does not ask again");
-  await him.page.getByRole("button", { name: "Play the music, First Rain" }).click();
+  await him.page.getByRole("button", { name: "Play the music, Khat" }).click();
   await at(him.page, "playing");
 });
 
@@ -147,7 +193,7 @@ test("a voice comes first, and the song does not come back by itself", async () 
   await her.page.waitForFunction(() => window.__heard.playing().length === 0, null, { timeout: 20000 });
   await her.page.waitForTimeout(600);
   assert.deepEqual(await playing(her.page), [], "the voice has ended and it is quiet");
-  await her.page.getByRole("button", { name: "Play the music, First Rain" }).click();
+  await her.page.getByRole("button", { name: "Play the music, Khat" }).click();
   await at(her.page, "playing");
   assert.equal((await playing(her.page)).length, 1);
 });
@@ -159,6 +205,10 @@ test("a sealed gift says nothing of its song, and plays nothing, until its day",
   await her.page.waitForTimeout(800);
   assert.doesNotMatch(await (await fetch(gift.link)).text(), /Evening Walk|\/music/);
   assert.equal((await fetch(`${gift.api}/music`)).status, 423);
+  // One from the library is as well shut away, and so is which part of it.
+  const other = await send({ capsule: { date: day, time: "12:00", zone: "UTC" } });
+  assert.doesNotMatch(await (await fetch(other.link)).text(), /Khat|Navjot|covers\/khat|\/music/);
+  assert.equal((await fetch(`${other.api}/music`)).status, 423);
   assert.equal(await her.page.locator(".gift-music, .tt").count(), 0);
   assert.deepEqual(her.asked.filter((p) => p.endsWith("/music")), []);
   site.later(3 * 24 * 60);
@@ -180,7 +230,7 @@ test("a file sent with the gift is behind its passcode, and is gone when the gif
   await toPortrait(her.page);
   assert.equal(await her.page.locator(".tt-title").textContent(), "Evening Walk");
   assert.equal(await her.page.locator(".tt-line").textContent(), "Chosen by Dev");
-  assert.equal(await her.page.locator(".tt .vinyl-label img").count(), 0, "the picture in the file was not sent");
+  assert.match(await her.page.locator(".tt .vinyl-label img").getAttribute("src"), /covers\/yours\.webp$/);
   assert.equal((await gift.withdraw()).status, 200);
   assert.equal((await fetch(`${gift.api}/music`)).status, 404);
   // All of it had arrived by now, and it stops all the same.
@@ -196,7 +246,7 @@ test("the song stops when the gift is taken back or runs out, and cannot be star
     await toLetter(page);
     await at(page, "playing");
   }
-  // One of the site's own is a file that anyone may fetch, and still it stops.
+  // All of it had been fetched already, and still it stops.
   await one.withdraw();
   await at(her.page, "trouble");
   assert.deepEqual(await playing(her.page), []);

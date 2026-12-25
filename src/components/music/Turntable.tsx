@@ -28,7 +28,7 @@ const SAYS: Record<MusicState["at"], string> = {
 
 export function Turntable({ sound, track, onPrev, onNext }: {
   sound: MusicSound;
-  track: Soundtrack;
+  track: Omit<Soundtrack, "src">;
   /** Where there is another to go to. */
   onPrev?: () => void;
   onNext?: () => void;
@@ -43,6 +43,7 @@ export function Turntable({ sound, track, onPrev, onNext }: {
     <div className="tt" data-at={at} data-on={on} role="group" aria-label={`Record player: ${track.title}`}>
       <div className="tt-deck" aria-hidden="true">
         <div className="tt-well" />
+        <svg className="tt-dots" viewBox="0 0 100 100"><circle cx="50" cy="50" r="48.7" /></svg>
         <div className="tt-record"><Vinyl cover={track.cover} turning={at === "playing"} /></div>
         <Tonearm arm={arm} angle={angle} />
         <span className="tt-lamp" />

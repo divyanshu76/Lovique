@@ -16,7 +16,7 @@ import { SongCover } from "./SongCover";
 /** Thirty-three and a third to the minute. */
 const ONE_TURN = 1800;
 
-/** Turning, with some weight to it: it takes a moment to start and to stop. */
+/** Turning. It takes a moment to come up to speed, and stops where it is when the music does. */
 function useSpin(on: boolean) {
   const still = useStill();
   const disc = useRef<HTMLDivElement>(null);
@@ -35,16 +35,15 @@ function useSpin(on: boolean) {
   useEffect(() => {
     const a = turning.current;
     if (!a) return;
-    const from = a.playbackRate, to = on ? 1 : 0;
-    if (from === to) return;
-    const began = performance.now(), takes = on ? 700 : 950;
-    if (on) a.play();
+    if (!on) return a.pause();
+    const began = performance.now();
+    a.playbackRate = 0;
+    a.play();
     let raf = 0;
     const step = () => {
-      const x = Math.min(1, (performance.now() - began) / takes);
-      a.playbackRate = from + (to - from) * x * (2 - x);
+      const x = Math.min(1, (performance.now() - began) / 700);
+      a.playbackRate = x * (2 - x);
       if (x < 1) raf = requestAnimationFrame(step);
-      else if (!on) a.pause();
     };
     raf = requestAnimationFrame(step);
     return () => cancelAnimationFrame(raf);
@@ -74,6 +73,11 @@ export const Vinyl = memo(function Vinyl({ cover, turning }: { cover: Cover; tur
         </svg>
         <div className="vinyl-label">
           <SongCover cover={cover} />
+          <svg viewBox="0 0 100 100" aria-hidden="true">
+            <circle cx="50" cy="50" r="48.6" fill="none" stroke="#fdf3e6" strokeWidth="2.8" />
+            <circle cx="50" cy="50" r="46.6" fill="none" stroke="#39413a" strokeOpacity=".22" strokeWidth=".7" />
+            <circle cx="50" cy="50" r="7.5" fill="#fdf3e6" stroke="#39413a" strokeOpacity=".18" strokeWidth=".7" />
+          </svg>
         </div>
       </div>
       <div className="vinyl-light" />

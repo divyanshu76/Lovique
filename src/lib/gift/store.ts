@@ -32,7 +32,8 @@ import { AUDIO_TYPES, MUSIC_TYPES } from "./audio";
 import type { Capsule } from "./capsule";
 import { VOICE, readPeaks, readSecret, tidyText } from "./extras";
 import { entryOf } from "@/lib/music/catalogue";
-import { MUSIC } from "@/lib/music/song";
+import { readClip } from "@/lib/music/clip";
+import { BEFORE, LONGEST_BEFORE, MUSIC } from "@/lib/music/song";
 import { validZone } from "./when";
 import { IDENTITY_CROP, type CropTransform } from "@/lib/image-processing/sampler";
 import { DEFAULT_FRAMING, type FramingId } from "@/lib/framing";
@@ -161,14 +162,17 @@ export const songTitle = (raw: unknown) =>
 function musicOf(raw: unknown): GiftRecord["music"] {
   const o = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
   if (o.kind === "track") {
-    const entry = entryOf(o.id);
-    return entry && { kind: "track", id: entry.id };
+    const id = String(o.id);
+    if (Object.hasOwn(BEFORE, id)) return { kind: "track", id, start: 0, length: BEFORE[id].seconds };
+    // How long the song is, and so whether this fits in it, is the library's to say.
+    const clip = entryOf(id) && readClip(o.start, o.length, Infinity);
+    return clip && { kind: "track", id, ...clip };
   }
   const key = str(o.key);
   const type = MUSIC_TYPES.find((t) => t === o.type);
   if (o.kind !== "own" || !key || !type) return null;
   const seconds = typeof o.seconds === "number" && Number.isFinite(o.seconds) ? o.seconds : 0;
-  return { kind: "own", key, type, seconds: Math.min(MUSIC.seconds, Math.max(0, seconds)), title: songTitle(o.title) };
+  return { kind: "own", key, type, seconds: Math.min(LONGEST_BEFORE, Math.max(0, seconds)), title: songTitle(o.title) };
 }
 
 function capsuleOf(raw: unknown, token: string): Capsule | null {

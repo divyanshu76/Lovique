@@ -1,0 +1,66 @@
+{
+  "id": "guzarish",
+  "title": "Guzarish",
+  "artist": "Satinder Sartaaj",
+  "isrc": null,
+  "master": {
+    "file": "Guzarish_(गुज़ारिश)_Lyrical_Video_Satinder_Sartaaj_New_Song_2026_Guzarish_Song_T-Series.wav",
+    "seconds": 292.39,
+    "rate": 44100,
+    "channels": 2,
+    "bits": 16,
+    "bytes": 51576910,
+    "sha256": "6a99841540ad62fd378ecd1b4bf0e4ff773b722ff9666d1cd1e4affcf3dc9d20",
+    "use": [
+      0,
+      287.0
+    ],
+    "match": "likely",
+    "why": "Named for the song, the singer and the label. The song has faded out by 4:47, and then there are five loud seconds of something else, most likely the label's card at the end of the video. Those are left out of the copy that is played."
+  },
+  "audio": {
+    "key": "songs/guzarish/audio.mp3",
+    "type": "audio/mpeg",
+    "seconds": 287.0
+  },
+  "artwork": {
+    "key": "songs/guzarish/cover.webp",
+    "type": "image/webp",
+    "by": "LOVIQUE"
+  },
+  "recording": {
+    "status": "not licensed",
+    "holder": "",
+    "reference": "",
+    "allows": []
+  },
+  "composition": [
+    {
+      "status": "not licensed",
+      "holder": "",
+      "reference": "",
+      "allows": []
+    }
+  ],
+  "synchronization": {
+    "status": "not licensed"
+  },
+  "territory": [],
+  "from": null,
+  "until": null,
+  "upload": {
+    "status": "not uploaded",
+    "on": null
+  },
+  "verification": {
+    "status": "not verified",
+    "by": "",
+    "on": null
+  },
+  "ask": {
+    "label": "T-Series (Super Cassettes Industries)",
+    "listed": "Satinder Sartaaj, Guzarish - Single, 2026-09-17",
+    "seconds": 288.0,
+    "read": "iTunes listing for India, 2026-12-25. A credit is not leave."
+  }
+}

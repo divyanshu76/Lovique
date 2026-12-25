@@ -1,22 +1,21 @@
 /**
  * What is written inside a music file besides the music.
  *
- * Two jobs, and they pull opposite ways. The title and the picture are worth
+ * Two jobs, and they pull opposite ways. The title and the singer are worth
  * showing to whoever chose the file. Everything else is worth getting rid of:
  * shops write the buyer's name and email address into the files they sell, and
  * a song sent to somebody should not carry that along.
  */
-import { WEBM_INSIDE, ebml, mp3Runs, mp3Start, sniffMusic, type MusicType } from "@/lib/gift/audio";
+import { WEBM_INSIDE, ebml, mp3Runs, mp3Start, sniffMusic, wavParts, type MusicType } from "@/lib/gift/audio";
 
-export interface Tags { title: string; artist: string; art: Blob | null }
+export interface Tags { title: string; artist: string }
 
 const ascii = (b: Uint8Array, at: number, n: number) => String.fromCharCode(...b.subarray(at, at + n));
 const u32 = (b: Uint8Array, at: number) => b[at] * 2 ** 24 + (b[at + 1] << 16) + (b[at + 2] << 8) + b[at + 3];
-const PICTURES = ["image/jpeg", "image/png", "image/webp"];
 
 /** For showing on this device only. Whatever cannot be read is left empty. */
 export function readTags(b: Uint8Array, type: MusicType): Tags {
-  const tags: Tags = { title: "", artist: "", art: null };
+  const tags: Tags = { title: "", artist: "" };
   try {
     if (type === "audio/mpeg") id3(b, tags);
     if (type === "audio/mp4") for (const box of within(b, 0, b.length, ["moov", "udta", "meta", "ilst"])) itunes(b, box, tags);
@@ -37,17 +36,6 @@ function id3(b: Uint8Array, tags: Tags) {
     const body = b.subarray(at + 10, Math.min(end, at + 10 + size));
     if (name === "TIT2") tags.title = words(body);
     if (name === "TPE1") tags.artist = words(body);
-    if (name === "APIC") {
-      const mime = body.indexOf(0, 1);
-      const kind = ascii(body, 1, mime - 1).replace("image/jpg", "image/jpeg");
-      const wide = body[0] === 1 || body[0] === 2;
-      let from = mime + 2;
-      if (wide) {
-        while (from + 1 < body.length && (body[from] || body[from + 1])) from += 2;
-        from += 2;
-      } else from = body.indexOf(0, from) + 1;
-      if (mime > 0 && from > 0 && PICTURES.includes(kind)) tags.art = new Blob([body.slice(from)], { type: kind });
-    }
     at += 10 + size;
   }
 }
@@ -63,7 +51,6 @@ function itunes(b: Uint8Array, [from, to]: [number, number], tags: Tags) {
     const body = b.subarray(at + 16, Math.min(end, at + u32(b, at)));
     if (name === "\xa9nam") tags.title = new TextDecoder().decode(body).trim();
     if (name === "\xa9ART") tags.artist = new TextDecoder().decode(body).trim();
-    if (name === "covr") tags.art = new Blob([body.slice()], { type: u32(b, at + 8) === 14 ? "image/png" : "image/jpeg" });
   }
 }
 
@@ -96,7 +83,7 @@ function within(b: Uint8Array, from: number, to: number, [name, ...rest]: string
  * inside the sound itself.
  */
 export function withoutTags(b: Uint8Array, type: MusicType): Uint8Array<ArrayBuffer> | null {
-  const bare = { "audio/mpeg": bareMp3, "audio/mp4": bareMp4, "audio/ogg": bareOgg, "audio/webm": bareWebm }[type](b);
+  const bare = { "audio/mpeg": bareMp3, "audio/mp4": bareMp4, "audio/ogg": bareOgg, "audio/webm": bareWebm, "audio/wav": bareWav }[type](b);
   return bare && sniffMusic(bare)?.type === type ? bare : null;
 }
 
@@ -112,6 +99,15 @@ function join(parts: Uint8Array[]): Uint8Array<ArrayBuffer> {
 
 /** The frames, and nothing from before, between or after them. */
 const bareMp3 = (b: Uint8Array) => join(mp3Runs(b).map((r) => b.subarray(r.from, r.to)));
+
+/** The plain sort only: the sound, and sixteen bytes that say how to read it. */
+function bareWav(b: Uint8Array): Uint8Array<ArrayBuffer> | null {
+  const wav = wavParts(b);
+  if (!wav || wav.kind !== 1 || wav.bits !== 16) return null;
+  const words = (s: string) => new TextEncoder().encode(s);
+  const size = (n: number) => new Uint8Array(new Uint32Array([n]).buffer);
+  return join([words("RIFF"), size(36 + wav.data.length), words("WAVEfmt "), size(16), wav.format, words("data"), size(wav.data.length), wav.data]);
+}
 
 /* --- MP4 ------------------------------------------------------------------ */
 

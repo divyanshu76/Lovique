@@ -18,7 +18,8 @@ import { capsuleMaxDays, capsuleOpenDays, readCapsule } from "@/lib/gift/capsule
 import { VOICE, readPeaks, readSecret } from "@/lib/gift/extras";
 import { lookAgain, tomorrow } from "@/lib/gift/tidy";
 import { sanitiseGift } from "@/lib/gift/types";
-import { entryOf, standingOf } from "@/lib/music/catalogue";
+import { entryOf, termsOf } from "@/lib/music/catalogue";
+import { CLIP, readClip } from "@/lib/music/clip";
 import { openTerms, placeOf } from "@/lib/music/library";
 import { MUSIC } from "@/lib/music/song";
 import { withoutTags } from "@/lib/music/tags";
@@ -220,7 +221,8 @@ export async function POST(req: Request) {
 }
 
 /**
- * The song: one from the catalogue that can really be played, or a file.
+ * The song: part of one from the catalogue that can really be played, or a
+ * part that was cut on the sender's own device.
  *
  * What the browser found out about the file is not taken on trust. It is opened
  * again here, and whatever was written inside it is left out of what is kept.
@@ -231,8 +233,11 @@ async function readSong(raw: unknown, file: FormDataEntryValue | null, place: st
   if (file === null) {
     const entry = entryOf(said.track);
     if (!entry) return no("That song is not one we know.", 400);
-    if (standingOf(entry, entry.film ? await openTerms(place) : {}).can !== "play") return no("That song cannot be played here yet. Choose another.", 409);
-    return { music: { kind: "track" as const, id: entry.id }, song: null };
+    const terms = termsOf(entry, await openTerms(place));
+    if (!terms) return no("That song cannot be played here yet. Choose another.", 409);
+    const clip = readClip(said.start, said.length, terms.seconds);
+    if (!clip) return no(`Choose a part of the song, ${CLIP.least} to ${CLIP.most} seconds long.`, 400);
+    return { music: { kind: "track" as const, id: entry.id, ...clip }, song: null };
   }
   if (!(file instanceof Blob) || file.size === 0) return no("The song is empty.", 400);
   if (file.size > MUSIC.bytes) return no("That song is too large.", 413);
@@ -242,7 +247,9 @@ async function readSong(raw: unknown, file: FormDataEntryValue | null, place: st
   if (!heard) return no("That song is not one that can be played.", 415);
   const seconds = heard.seconds ?? Number(said.seconds);
   if (!(seconds > 0)) return no("The song is empty.", 400);
-  if (seconds > MUSIC.seconds + 2) return no(`A song can be ${MUSIC.seconds} seconds at most.`, 413);
+  // A file is a whole number of frames, and a part is not.
+  if (seconds < CLIP.least - 0.5) return no(`The part of a song has to be ${CLIP.least} seconds at least.`, 400);
+  if (seconds > CLIP.most + 0.5) return no(`The part of a song can be ${CLIP.most} seconds at most.`, 413);
   const bytes = withoutTags(whole, heard.type);
   if (!bytes) return no("That song has something in it besides music that could not be taken out. Choose another.", 415);
   const song = { key: newSongKey(), bytes, type: heard.type };

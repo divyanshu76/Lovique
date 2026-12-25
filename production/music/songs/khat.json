@@ -1,0 +1,66 @@
+{
+  "id": "khat",
+  "title": "Khat",
+  "artist": "Navjot Ahuja",
+  "isrc": null,
+  "master": {
+    "file": "Navjot_Ahuja_-_Khat_(Official_Audio).wav",
+    "seconds": 296.29,
+    "rate": 44100,
+    "channels": 2,
+    "bits": 16,
+    "bytes": 52265038,
+    "sha256": "68169c9739df8e382b65b4a8606c2ca73ffbe448c62c90c5f9a274b578f7b33c",
+    "use": [
+      0,
+      295.0
+    ],
+    "match": "likely",
+    "why": "Named for the song and the singer, and as long as the published recording."
+  },
+  "audio": {
+    "key": "songs/khat/audio.mp3",
+    "type": "audio/mpeg",
+    "seconds": 295.0
+  },
+  "artwork": {
+    "key": "songs/khat/cover.webp",
+    "type": "image/webp",
+    "by": "LOVIQUE"
+  },
+  "recording": {
+    "status": "not licensed",
+    "holder": "",
+    "reference": "",
+    "allows": []
+  },
+  "composition": [
+    {
+      "status": "not licensed",
+      "holder": "",
+      "reference": "",
+      "allows": []
+    }
+  ],
+  "synchronization": {
+    "status": "not licensed"
+  },
+  "territory": [],
+  "from": null,
+  "until": null,
+  "upload": {
+    "status": "not uploaded",
+    "on": null
+  },
+  "verification": {
+    "status": "not verified",
+    "by": "",
+    "on": null
+  },
+  "ask": {
+    "label": "Navjot Ahuja, under exclusive licence to Warner Music India",
+    "listed": "Navjot Ahuja, Khat - Single, 2025-12-03",
+    "seconds": 296.2,
+    "read": "iTunes listing for India, 2026-12-25. A credit is not leave."
+  }
+}

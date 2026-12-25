@@ -1,0 +1,66 @@
+{
+  "id": "gehra-hua",
+  "title": "Gehra Hua",
+  "artist": "Arijit Singh",
+  "isrc": null,
+  "master": {
+    "file": "Gehra_Hua_(Lyrical)_Dhurandhar_Ranveer_Singh,_Sara_A,_Shashwat_Sachdev,_Arijit_Singh.wav",
+    "seconds": 362.67,
+    "rate": 44100,
+    "channels": 2,
+    "bits": 16,
+    "bytes": 63975502,
+    "sha256": "15e0474088f715ee72ce0f3432ed9e944bd2cf5b5ec1ec27b7f3d44a12a63ea8",
+    "use": [
+      1.0,
+      360.0
+    ],
+    "match": "likely",
+    "why": "Named for the song, the film and the singer, and as long as the published recording."
+  },
+  "audio": {
+    "key": "songs/gehra-hua/audio.mp3",
+    "type": "audio/mpeg",
+    "seconds": 359.0
+  },
+  "artwork": {
+    "key": "songs/gehra-hua/cover.webp",
+    "type": "image/webp",
+    "by": "LOVIQUE"
+  },
+  "recording": {
+    "status": "not licensed",
+    "holder": "",
+    "reference": "",
+    "allows": []
+  },
+  "composition": [
+    {
+      "status": "not licensed",
+      "holder": "",
+      "reference": "",
+      "allows": []
+    }
+  ],
+  "synchronization": {
+    "status": "not licensed"
+  },
+  "territory": [],
+  "from": null,
+  "until": null,
+  "upload": {
+    "status": "not uploaded",
+    "on": null
+  },
+  "verification": {
+    "status": "not verified",
+    "by": "",
+    "on": null
+  },
+  "ask": {
+    "label": "Saregama India",
+    "listed": "Shashwat Sachdev, Arijit Singh, Irshad Kamil & Armaan Khan, from the film Dhurandhar, 2025-11-27",
+    "seconds": 362.4,
+    "read": "iTunes listing for India, 2026-12-25. A credit is not leave."
+  }
+}

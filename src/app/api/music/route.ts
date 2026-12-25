@@ -1,4 +1,4 @@
-/** Which of the films' songs can be played just now, where this is asked from. */
+/** Which of the songs can be played just now, where this is asked from. */
 import { NextResponse } from "next/server";
 import { UNKEPT } from "@/lib/gift/access";
 import { openTerms, placeOf } from "@/lib/music/library";

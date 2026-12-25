@@ -1,0 +1,119 @@
+"use client";
+
+/**
+ * Choosing which part of a song it is.
+ *
+ * The whole song is drawn twice. The narrow one is all of it at once, for going
+ * to the other end of it in one press. The tall one is the three quarters of a
+ * minute round the part, where a second is wide enough to take hold of. It is
+ * still while somebody is holding it, and only afterwards moves along.
+ */
+import { useId, useMemo, useState, type KeyboardEvent, type PointerEvent } from "react";
+import { CLIP, exactly, moved, readHeights, type Clip } from "@/lib/music/clip";
+import type { MusicSound } from "@/lib/music/player";
+import { useMusic } from "./Turntable";
+
+/** How much of the song the tall one shows, in seconds. */
+const VIEW = 46;
+/** And how far past either end of it, so that a handle at the very end can be taken hold of. */
+const PAST = 5;
+const bars = (tall: readonly number[]) =>
+  tall.map((v, i) => { const h = Math.max(3, v * 92); return `M${i + 0.5} ${50 - h / 2}v${h}`; }).join("");
+const percent = (part: number) => `${(part * 100).toFixed(3)}%`;
+
+type Hold = { what: "start" | "end" | "all"; x: number; from: number; perPixel: number; view: number };
+
+export function ClipEditor({ seconds, heights, clip, sound, onChange }: {
+  /** How long the whole song is. */
+  seconds: number;
+  heights: string;
+  clip: Clip;
+  sound: MusicSound;
+  onChange: (next: Clip) => void;
+}) {
+  const id = useId();
+  const [hold, setHold] = useState<Hold | null>(null);
+  const { at, seconds: heard } = useMusic(sound);
+  const span = Math.min(VIEW, seconds + 2 * PAST);
+  const { start, length } = clip, end = start + length;
+  const near = Math.min(600, Math.round((seconds / span) * 92));
+  const [tall, narrow] = useMemo(() => [bars(readHeights(heights, near)), bars(readHeights(heights, 120))], [heights, near]);
+  const view = hold?.view ?? Math.max(-PAST, Math.min(seconds + PAST - span, start + length / 2 - span / 2));
+  const needle = at === "playing" || at === "paused" || at === "loading" ? start + heard : null;
+
+  const take = (what: Hold["what"]) => (e: PointerEvent<HTMLElement>) => {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    e.stopPropagation();
+    e.currentTarget.setPointerCapture(e.pointerId);
+    e.currentTarget.focus({ preventScroll: true });
+    const wide = e.currentTarget.closest(".clip-near")!.getBoundingClientRect().width;
+    setHold({ what, x: e.clientX, from: what === "end" ? end : start, perPixel: span / wide, view });
+  };
+  const drag = (e: PointerEvent<HTMLElement>) => {
+    if (hold) onChange(moved(clip, hold.what, hold.from + (e.clientX - hold.x) * hold.perPixel, seconds));
+  };
+  const held = (what: Hold["what"]) => ({ onPointerDown: take(what), onPointerMove: drag, onPointerUp: () => setHold(null), onPointerCancel: () => setHold(null), onLostPointerCapture: () => setHold(null) });
+
+  const nudge = (what: Hold["what"]) => (e: KeyboardEvent) => {
+    const now = what === "end" ? end : start;
+    const by = { ArrowLeft: -0.5, ArrowDown: -0.5, ArrowRight: 0.5, ArrowUp: 0.5, PageDown: -5, PageUp: 5, Home: -seconds, End: seconds }[e.key];
+    if (by === undefined) return;
+    e.preventDefault();
+    onChange(moved(clip, what, now + by, seconds));
+  };
+  const slider = (what: Hold["what"], label: string) => {
+    const now = what === "end" ? end : start;
+    const least = what === "end" ? start + CLIP.least : what === "all" ? 0 : Math.max(0, end - CLIP.most);
+    const most = what === "end" ? Math.min(seconds, start + CLIP.most) : what === "all" ? seconds - length : end - CLIP.least;
+    return {
+      role: "slider", tabIndex: 0, "aria-label": label, "aria-valuemin": Math.round(least * 10) / 10, "aria-valuemax": Math.round(most * 10) / 10,
+      "aria-valuenow": Math.round(now * 10) / 10, "aria-valuetext": exactly(now), "aria-describedby": `${id}-says`, onKeyDown: nudge(what), ...held(what),
+    };
+  };
+  const part = { "--from": percent(start / seconds), "--wide": percent(length / seconds), "--after": percent(1 - end / seconds) } as React.CSSProperties;
+
+  return (
+    <div className="clip" role="group" aria-labelledby={`${id}-name`} style={part}>
+      <div className="clip-head">
+        <h3 id={`${id}-name`}>Choose your part</h3>
+        <span className="clip-limit" data-full={length >= CLIP.most}>{CLIP.most} seconds maximum</span>
+      </div>
+
+      <div className="clip-all">
+        <svg viewBox="0 0 120 100" preserveAspectRatio="none" aria-hidden="true"><path d={narrow} /></svg>
+        <span className="clip-window" aria-hidden="true" />
+        {needle !== null ? <span className="clip-needle" style={{ left: percent(needle / seconds) }} aria-hidden="true" /> : null}
+        <input
+          type="range"
+          min={0}
+          max={Math.max(0, Math.round((seconds - length) * 10) / 10)}
+          step={0.1}
+          value={start}
+          onChange={(e) => onChange(moved(clip, "all", Number(e.target.value), seconds))}
+          aria-label="Go to anywhere in the song"
+          aria-valuetext={`from ${exactly(start)}`}
+        />
+      </div>
+      <div className="clip-ends" aria-hidden="true"><span>0:00</span><span>The whole song</span><span>{exactly(seconds).slice(0, -2)}</span></div>
+
+      <div className="clip-near" data-held={hold?.what}>
+        <div className="clip-strip" style={{ width: percent(seconds / span), transform: `translateX(${percent(-view / seconds)})` }}>
+          <svg viewBox={`0 0 ${near} 100`} preserveAspectRatio="none" aria-hidden="true"><path d={tall} /></svg>
+          <div className="clip-part" {...slider("all", "Slide the part along the song")} />
+          <svg className="clip-chosen" viewBox={`0 0 ${near} 100`} preserveAspectRatio="none" aria-hidden="true"><path d={tall} /></svg>
+          {length < CLIP.most && start + CLIP.most <= seconds ? <span className="clip-most" style={{ left: percent((start + CLIP.most) / seconds) }} aria-hidden="true"><i>30 s</i></span> : null}
+          {needle !== null ? <span className="clip-needle" style={{ left: percent(needle / seconds) }} aria-hidden="true" /> : null}
+          <div className="clip-grip" data-end="start" {...slider("start", "Where it begins")}><span /></div>
+          <div className="clip-grip" data-end="end" {...slider("end", "Where it ends")}><span /></div>
+        </div>
+      </div>
+
+      <dl className="clip-says" id={`${id}-says`}>
+        <div><dt>Starts</dt><dd>{exactly(start)}</dd></div>
+        <div className="clip-long"><dt>Selected</dt><dd>{length.toFixed(1)} s</dd></div>
+        <div><dt>Ends</dt><dd>{exactly(end)}</dd></div>
+      </dl>
+    </div>
+  );
+}

@@ -63,7 +63,7 @@ export const wrappingOf = (o: Pick<HostOptions, "gift" | "crop" | "framing" | "c
   // What is switched off was not sent, so changing it changes nothing.
   return JSON.stringify([
     o.gift, o.crop, o.framing, o.colour,
-    secret.on && secret, voice.on && voice.recording?.url, music.on && music.song?.id, capsule.on && capsule,
+    secret.on && secret, voice.on && voice.recording?.url, music.on && music.song?.track.src, capsule.on && capsule,
   ]);
 };
 
@@ -118,10 +118,10 @@ export async function hostGift(opts: HostOptions, onProgress: (part: number) => 
     body.set("voicePeaks", JSON.stringify(peaks));
   }
   if (music.on && music.song) {
-    const { from, id, track, blob } = music.song;
-    if (from === "library") body.set("music", JSON.stringify({ track: id }));
+    const { from, id, track, clip, blob } = music.song;
+    if (from === "library") body.set("music", JSON.stringify({ track: id, ...clip }));
     else if (blob) {
-      if (blob.size > MUSIC.bytes) throw new Error("That song is too large to send. Try a shorter one.");
+      if (blob.size > MUSIC.bytes) throw new Error("That song is too large to send. Choose a shorter part of it.");
       body.set("music", JSON.stringify({ title: track.title, mine: music.mine, seconds: Number(track.seconds.toFixed(2)) }));
       body.set("song", blob, "song");
     }
@@ -132,8 +132,8 @@ export async function hostGift(opts: HostOptions, onProgress: (part: number) => 
       !sizeOf("song")
         ? "The photograph and the recording are too large to send together. Try a shorter recording."
         : sizeOf("voice")
-          ? "The photograph, your voice and the song are too large to send together. Try a shorter song, or one from the library."
-          : "The photograph and the song are too large to send together. Try a shorter song, or one from the library.",
+          ? "The photograph, your voice and the song are too large to send together. Choose a shorter part of the song."
+          : "The photograph and the song are too large to send together. Choose a shorter part of the song.",
     );
   }
   if (capsule.on) {
