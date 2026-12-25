@@ -21,6 +21,12 @@ import { Turntable } from "./Turntable";
 interface OnPlayer { song: Song; sound: MusicSound }
 const putOn = (song: Song): OnPlayer => ({ song, sound: new MusicSound(song.track.src, song.track.seconds) });
 
+/** India, Nepal and Sri Lanka. */
+function countries(codes: readonly string[]): string {
+  const names = new Intl.DisplayNames("en", { type: "region" });
+  return new Intl.ListFormat("en").format(codes.map((c) => names.of(c) ?? c));
+}
+
 export function SongLibrary({ value, listen, onUse, onClose }: {
   /** The gift's song as it stands. */
   value: Song | null;
@@ -149,6 +155,7 @@ export function SongLibrary({ value, listen, onUse, onClose }: {
   const named = shown.filter((e) => !ready.includes(e));
   const file = player?.song.from === "device";
   const kept = player !== null && player.song === value;
+  const where = player?.song.from === "library" ? licensed[player.song.id]?.where : undefined;
 
   const card = (e: Entry) => {
     const song = songFor(e);
@@ -243,6 +250,7 @@ export function SongLibrary({ value, listen, onUse, onClose }: {
               onNext={here >= 0 && ready.length > 1 ? () => step(1) : undefined}
             />
             {file && player.song.track.cover.art ? <p className="songs-note">The picture inside the file is shown to you and is not sent. They will see a LOVIQUE label.</p> : null}
+            {where ? <p className="songs-note">This song can only be played in {countries(where)}. Opened anywhere else, your gift will have no music.</p> : null}
             {file && mayNotTravel(player.song.blob?.type ?? "") ? <p className="songs-note">Some phones cannot play this kind of file. An MP3 or M4A plays on all of them.</p> : null}
             {file && !kept ? (
               <label className="wrap-check">

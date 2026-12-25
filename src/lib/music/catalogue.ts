@@ -8,8 +8,7 @@
  * somebody else's stream. One of them can be played on the day that whoever
  * owns it has said so, and that is written down in `library.ts`, not here.
  *
- * The singers are as MusicBrainz credits them. Nothing that could not be
- * checked is filled in.
+ * Who sang what, and where that was read, is in `production/music/recordings.json`.
  */
 export type Mood = "first" | "devotion" | "longing" | "timeless";
 export const MOODS: Record<Mood, string> = {
@@ -75,14 +74,20 @@ export const CATALOGUE: readonly Entry[] = [
   song("dil-diyan-gallan", "Dil Diyan Gallan", "Tiger Zinda Hai", "Atif Aslam", ["devotion", "first"], "moon", SKY, MINT, CREAM),
   song("o-maahi", "O Maahi", "Dunki", "Arijit Singh", ["devotion"], "sun", ROSE, SAKURA, CREAM),
   song("ve-maahi", "Ve Maahi", "Kesari", "Arijit Singh, Asees Kaur", ["devotion", "longing"], "lamp", CREAM, SAKURA, DEEP),
-  song("mast-magan", "Mast Magan", "2 States", "Arijit Singh", ["first", "devotion"], "wave", CREAM, SKY, ROSE),
-  song("iktara", "Iktara", "Wake Up Sid", "Kavita Seth", ["first", "timeless"], "thread", DEEP, SAKURA, CREAM),
+  song("mast-magan", "Mast Magan", "2 States", "Arijit Singh, Chinmayi", ["first", "devotion"], "wave", CREAM, SKY, ROSE),
+  song("iktara", "Iktara", "Wake Up Sid", "Kavita Seth, Amitabh Bhattacharya", ["first", "timeless"], "thread", DEEP, SAKURA, CREAM),
 ];
 
 export const entryOf = (id: unknown): Entry | null => CATALOGUE.find((e) => e.id === id) ?? null;
 
 /** What a licence lets this site do with one of the films' songs. */
-export interface Terms { seconds: number; sync: boolean; cover?: string }
+export interface Terms {
+  seconds: number;
+  sync: boolean;
+  /** The only countries it may be heard in. Absent, it may be heard anywhere. */
+  where?: readonly string[];
+  cover?: string;
+}
 
 /** Whether a song can be heard and kept in a video, and where it is if it can. */
 export type Standing =

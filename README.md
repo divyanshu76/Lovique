@@ -338,7 +338,7 @@ Where a gift is in its life is worked out on every request and never stored:
 | the photograph | `p/<random>` in a private bucket | nobody directly; only through a route that re-checks the token, the expiry and the passcode on every request |
 | the voice | `p/voice/<random>` | the same |
 | a song from the sender's device | `music/gift/<random>` | the same. What was written inside the file, which can include a buyer's name, is left out |
-| a film's song there is leave to play | `music/library/<id>`, with the agreement in `music/library.json` | anyone, while the agreement lasts. The agreement itself, nobody |
+| a film's song there is leave to play | `music/library/<id>`, with the agreement in `music/library.json` | anyone in the countries it covers, while the agreement lasts. The agreement itself, nobody |
 | the record | `g/<token>.json` | nobody directly; hashes only, never a passcode or a manage key. The letter and the hidden message are in it as they were written |
 | photograph, voice and record, if it is sealed | `capsule/photo`, `capsule/voice`, `capsule/gift` | the same, and not before the day |
 | what to look at, and when | `capsule/due/<day>/<token>.json` | nobody |
@@ -401,17 +401,18 @@ copy of them, links to none, and says on each one that it cannot be played. The 
 were drawn here and are not the films' artwork. If you are given leave to use one:
 
 1. Put the recording in the bucket at `music/library/<id>`, with the id from the catalogue.
-2. Say what was agreed in `music/library.json`, beside it:
+2. Say what was agreed in `music/library.json`, beside it.
 
-```json
-{ "kesariya": { "type": "audio/mpeg", "seconds": 84, "holder": "who gave leave",
-                "reference": "which agreement", "until": "2028-01-01", "sync": false } }
-```
+It can be chosen within half a minute, and nothing needs deploying. What has to be written there is in
+[`licence.ts`](src/lib/music/licence.ts): leave for the recording, and separately for the words and tune, to
+host it, stream it and do so commercially; which countries, by Vercel's word for where a visitor is; the
+first and last day; who read the agreements; and the size and fingerprint of the file. With any of it
+missing, or another file in its place, the song does not play. When its last day has come it stops, in
+gifts already sent too. It is offered for the video only if every one of them allows that, and for the
+whole world. `npm run licence` looks at a recording and an agreement before they are uploaded, and says
+what is missing. The site cannot tell whether what you write there is so.
 
-It can be chosen within half a minute, and nothing needs deploying. When `until` has passed it stops, in
-gifts already sent too. `sync` is leave to set pictures to it, for the words and tune **and** the
-recording; without it the song is never offered for the video. An entry with no `holder` or
-`reference` counts for nothing. The site cannot tell whether what you write there is so.
+Whom to ask for each song, and for what, is in [`LICENSING.md`](production/music/LICENSING.md).
 
 **One from the sender's device**: MP3, M4A, Ogg or WebM, up to 90 seconds and 2.5 MB. It is
 opened and played on the device. The sound is taken out of it and what else was in there, such as a

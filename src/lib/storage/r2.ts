@@ -16,6 +16,7 @@ import "server-only";
 import {
   DeleteObjectCommand,
   GetObjectCommand,
+  HeadObjectCommand,
   ListObjectsV2Command,
   PutObjectCommand,
   S3Client,
@@ -79,6 +80,16 @@ export async function getObject(key: string): Promise<Uint8Array | null> {
     const out = await s3().send(new GetObjectCommand({ Bucket: BUCKET, Key: key }));
     if (!out.Body) return null;
     return new Uint8Array(await out.Body.transformToByteArray());
+  } catch (err) {
+    if (missing(err)) return null;
+    throw err;
+  }
+}
+
+/** How large it is, without fetching it. Null if it is not there. */
+export async function sizeOf(key: string): Promise<number | null> {
+  try {
+    return (await s3().send(new HeadObjectCommand({ Bucket: BUCKET, Key: key }))).ContentLength ?? null;
   } catch (err) {
     if (missing(err)) return null;
     throw err;

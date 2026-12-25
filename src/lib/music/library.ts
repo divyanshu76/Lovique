@@ -3,70 +3,86 @@
  *
  * None has, as this is written, and so none plays. The day one does, its
  * recording goes in the private bucket at `music/library/<id>`, and what was
- * agreed goes in `music/library.json` beside it:
+ * agreed goes in `music/library.json`, under the same id. `licence.ts` says what
+ * has to be in that. Nothing here has to be changed or deployed for it.
  *
- *   { "kesariya": { "type": "audio/mpeg", "seconds": 84,
- *                   "holder": "who gave leave", "reference": "which agreement",
- *                   "until": "2028-01-01", "sync": false } }
- *
- * `sync` is leave to set pictures to it, which is a different right and has to
- * be given for the words and tune and for the recording both. An entry that
- * does not say who gave leave, or whose time is up, counts for nothing.
+ * A song is on the shelf while three things hold: the agreement says enough and
+ * is in its time, it covers the country that is asking, and the file that was
+ * agreed on is really there. Every one is asked again when the song is sent.
  *
  * Everything under `music/` is this site's to keep. The rule that empties the
  * bucket of ordinary gifts does not reach there.
  */
 import "server-only";
-import { getObject, storageReady } from "@/lib/storage/r2";
-import { MUSIC_TYPES, type MusicType } from "@/lib/gift/audio";
+import { createHash } from "node:crypto";
+import { getObject, sizeOf, storageReady } from "@/lib/storage/r2";
 import { entryOf, type Terms } from "./catalogue";
-
-export interface Licence extends Terms { type: MusicType; until: number }
+import { readLicence, type Licence } from "./licence";
 
 const AGREED = "music/library.json";
-export const libraryKey = (id: string) => `music/library/${id}`;
-/** A sleeve that may be shown is a file of the site's, never an address elsewhere. */
-const SLEEVE = /^\/music\/covers\/[a-z0-9-]+\.(webp|jpg|png)$/;
+const libraryKey = (id: string) => `music/library/${id}`;
 const FRESH = 30_000;
+
+/**
+ * The country a request comes from, or null where that is not known.
+ *
+ * Vercel writes this header itself, over whatever was sent. Anywhere else it
+ * would be the visitor's own word, and leave for some places is then for none.
+ */
+export const placeOf = (headers: Headers): string | null =>
+  process.env.VERCEL ? headers.get("x-vercel-ip-country") : null;
 
 let last: { at: number; all: Promise<Record<string, Licence>> } | null = null;
 
-export async function licences(now = Date.now()): Promise<Record<string, Licence>> {
+/** Everything that may be played now, in the place that is asking. */
+export async function licences(place: string | null, now = Date.now()): Promise<Record<string, Licence>> {
   if (!storageReady()) return {};
   if (!last || Math.abs(now - last.at) > FRESH) last = { at: now, all: read().catch(() => ({})) };
-  const all = await last.all;
-  return Object.fromEntries(Object.entries(all).filter(([, l]) => now < l.until));
+  const here = (l: Licence) => !l.where || (place !== null && l.where.includes(place));
+  return Object.fromEntries(Object.entries(await last.all).filter(([, l]) => l.from <= now && now < l.until && here(l)));
 }
 
 async function read(): Promise<Record<string, Licence>> {
   const bytes = await getObject(AGREED);
   const raw: unknown = bytes ? JSON.parse(new TextDecoder().decode(bytes)) : null;
   if (!raw || typeof raw !== "object") return {};
-  return Object.fromEntries(
-    Object.entries(raw).flatMap(([id, said]) => {
-      const licence = entryOf(id)?.film ? readLicence(said) : null;
-      return licence ? [[id, licence]] : [];
+  const found = await Promise.all(
+    Object.entries(raw).map(async ([id, said]) => {
+      if (!entryOf(id)?.film) return [];
+      const { licence, wrong } = readLicence(said);
+      if (!licence) return off(id, `${wrong.length} things are missing or wrong`);
+      const size = await sizeOf(libraryKey(id)).catch(() => null);
+      if (size !== licence.bytes) return off(id, size === null ? "its file is not there" : "its file is another size");
+      return [[id, licence] as const];
     }),
   );
+  return Object.fromEntries(found.flat());
 }
 
-export function readLicence(raw: unknown): Licence | null {
-  const o = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
-  const type = MUSIC_TYPES.find((t) => t === o.type);
-  const named = (v: unknown) => typeof v === "string" && v.trim() !== "";
-  // Without an end is allowed. An end that cannot be read is not.
-  const until = o.until === undefined ? Infinity : typeof o.until === "string" ? Date.parse(o.until) : NaN;
-  if (!type || !named(o.holder) || !named(o.reference) || Number.isNaN(until)) return null;
-  if (typeof o.seconds !== "number" || !(o.seconds > 0 && o.seconds < 3600)) return null;
-  return {
-    type, until, seconds: o.seconds, sync: o.sync === true,
-    ...(typeof o.cover === "string" && SLEEVE.test(o.cover) ? { cover: o.cover } : {}),
-  };
+/** Said in the log, for whoever put it there and is waiting. Never what was agreed. */
+function off(id: string, why: string): [] {
+  console.error(`music: ${id} is not played, because ${why}`);
+  return [];
+}
+
+/** The recording itself, if it may be played here and is the one that was agreed on. */
+export async function licensedSound(id: string, place: string | null): Promise<{ bytes: Uint8Array; type: string } | null> {
+  const all = await licences(place);
+  const licence = Object.hasOwn(all, id) ? all[id] : null;
+  const bytes = licence && (await getObject(libraryKey(id)));
+  if (!licence || !bytes) return null;
+  if (createHash("sha256").update(bytes).digest("hex") !== licence.sha256) {
+    off(id, "its file is not the one that was agreed on");
+    return null;
+  }
+  return { bytes, type: licence.type };
 }
 
 /** What the page may know: that it can be played, and never what was agreed. */
-export async function openTerms(): Promise<Record<string, Terms>> {
+export async function openTerms(place: string | null): Promise<Record<string, Terms>> {
   return Object.fromEntries(
-    Object.entries(await licences()).map(([id, { seconds, sync, cover }]) => [id, { seconds, sync, ...(cover ? { cover } : {}) }]),
+    Object.entries(await licences(place)).map(([id, { seconds, sync, where, cover }]) => [
+      id, { seconds, sync, ...(where ? { where } : {}), ...(cover ? { cover } : {}) },
+    ]),
   );
 }
