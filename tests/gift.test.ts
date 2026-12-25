@@ -37,9 +37,12 @@ test("passcodes and keys match only themselves", () => {
 });
 
 test("expired and withdrawn gifts are closed", () => {
-  const base = { revoked: false, expires: null } as GiftRecord;
-  assert.equal(giftState(base), "ok");
-  assert.equal(giftState({ ...base, revoked: true }), "revoked");
-  assert.equal(giftState({ ...base, expires: new Date(Date.now() - 1000).toISOString() }), "expired");
+  const base = { revoked: false, expiresAt: "2026-01-01T14:20:00.000Z" } as GiftRecord;
+  const end = Date.parse(base.expiresAt);
+  assert.equal(giftState(base, end - 1), "ok");
+  assert.equal(giftState(base, end), "expired");
+  assert.equal(giftState({ ...base, revoked: true }, end - 1), "revoked");
+  // A record that cannot say when it ends has ended.
+  assert.equal(giftState({ ...base, expiresAt: "" }, end - 1), "expired");
   assert.equal(giftState(null), "missing");
 });

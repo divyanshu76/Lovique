@@ -1,24 +1,19 @@
-/**
- * The page for a link that no longer opens.
- *
- * Withdrawn, expired and never-existed all say the same thing on purpose.
- * Distinguishing them would turn a guessed token into a way of learning
- * that a gift was once there, and who it might have been for.
- */
-export function GiftClosed({ reason }: { reason: "missing" | "revoked" | "expired" }) {
-  const line =
-    reason === "expired"
-      ? "This letter was set to expire, and that date has passed."
-      : "The person who sent it may have taken it back, or the link may have expired.";
+/** The page for a link that does not open. The words are in `closed.ts`. */
+import { CLOSED, MAKE_ONE, type Closed } from "@/lib/gift/closed";
 
+export function GiftClosed({ reason }: { reason: Closed }) {
+  const { title, body, quiet } = CLOSED[reason];
   return (
     <div className="page gift-closed">
       <div className="gift-closed-card">
-        <h1>This gift is no longer here.</h1>
-        <p>{line}</p>
-        <p className="gift-closed-quiet">
-          If someone sent you this, ask them for a new link.
-        </p>
+        <h1>{title}</h1>
+        <p>{body}</p>
+        <p className="gift-closed-quiet">{quiet}</p>
+        {/* A whole new page, so nothing of this one is carried into it. */}
+        {/* eslint-disable-next-line @next/next/no-html-link-for-pages */}
+        <a href="/" className="btn btn-compact">
+          {MAKE_ONE}
+        </a>
       </div>
     </div>
   );

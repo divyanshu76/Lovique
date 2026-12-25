@@ -14,8 +14,7 @@
 
 import type { CSSProperties } from "react";
 import type { PortraitHandle } from "@/hooks/usePortrait";
-
-export const MID_CAPTION = "I love you, in every language I could find";
+import { MID_CAPTION } from "@/lib/typography-engine/playback";
 
 export function PortraitStage({
   portrait,

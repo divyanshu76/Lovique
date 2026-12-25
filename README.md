@@ -16,6 +16,11 @@ npm install; if ($?) { npm run dev }
 Then open http://localhost:3000. The checks are `npm run lint`, `npm run typecheck` and
 `npm test`; the tests need nothing installed beyond Node 24.
 
+Two more drive the built site in an installed Chrome, with a stand-in for the bucket and a
+clock the test can turn: after `npm run build`, `npm run test:share` gives, opens, reopens
+and outlives a gift, and `npm run test:film` makes real films and compares them frame by
+frame with the page (it needs `ffmpeg`, and takes a few minutes).
+
 ---
 
 ## How it works
@@ -211,9 +216,9 @@ to a recipient would mean holding it somewhere a second device can fetch
 it — private object storage, signed URLs, a row in a database — and at that
 point "your photo never leaves this device" stops being true. So the sender
 opening their own gift sees their own picture, because that happens in the
-same tab; a recipient opening the link sees the sample. Closing that gap is
-a product decision about the privacy promise, not a missing afternoon of
-work.
+same tab; a recipient opening this link reads the letter and is told that
+the picture was not sent. They are never shown the sample in its place. To
+send the picture as well, there is the hosted link, below.
 
 The same fact decides the share card. The preview image is server-generated
 per request but identical for every gift, because the gift's words live in
@@ -258,16 +263,29 @@ then undid it. It runs inside the cleanup now, after the revert.
 Two kinds of link exist, and the difference between them is the privacy
 model, not a feature tier.
 
-The **fragment link** is the one that has always been here. Everything the
+The **fragment link** carries the letter on its own. Everything the
 sender wrote travels after the `#`, which browsers never put on the wire.
 No server sees it and nothing is stored — so there is nothing to revoke,
 and no photograph, because a photograph cannot be carried that way. Open
-one on someone else's phone and you get the sample picture.
+one and the page says that the picture is not in it.
 
 The **hosted link** keeps the photograph in a private R2 bucket so the gift
 works on anyone's device. This is the part that changes the old promise,
 and the editor says so in those words rather than burying it: the picture
 leaves the device.
+
+### How long it lasts
+
+Twenty minutes from the moment it is made, and as many openings as anyone likes in that
+time. `GIFT_LIFETIME_MINUTES` changes it, between 15 and 20; anything outside is brought
+back in. `createdAt` and `expiresAt` are written once, by the server, and compared with the
+server's own clock whenever the page, the passcode or the photograph is asked for. Opening a
+gift writes nothing, so opening it cannot use it up or keep it alive.
+
+After that the link answers **410 Gone** with a page that says so, and the photograph's
+own address answers 410 with nothing. [`proxy.ts`](src/proxy.ts) does the first of those,
+because a page cannot choose its own status. A gift whose record cannot say when it ends has
+ended, which includes any made before gifts had to end.
 
 ### What is stored, and what anyone can reach
 
@@ -305,9 +323,11 @@ existed — the hosting controls are not rendered, `POST /api/gift` answers
 501, and the fragment link still works. A half-configured deployment
 behaves like the old app, not like a broken new one.
 
-Add a lifecycle rule on the bucket to delete objects after your longest
-expiry. Nothing sweeps expired gifts: an expired link stops opening, but its
-bytes sit there until the rule removes them.
+Add a lifecycle rule on the bucket to delete objects after one day, the
+shortest R2 has and seventy times longer than any gift is open, so it can
+never take one that still is. Nothing else sweeps expired gifts: the link
+stops opening on time whatever happens, but its bytes sit there until the
+rule removes them.
 
 ### What this deliberately is not
 
@@ -315,7 +335,7 @@ There is **no database**. A gift is only ever fetched by its own token,
 which is a key lookup, so a JSON object beside the photograph answers it
 and the feature adds one service instead of two. What that gives up is
 real and worth knowing: no point-in-time restore unless bucket versioning
-is on, no way to ask "which gifts expire this week" without walking every
+is on, no way to ask "which gifts are open now" without walking every
 key, and no transactions — a crash between storing a photo and writing its
 record leaves an orphan that only the lifecycle rule will clear.
 
@@ -434,23 +454,21 @@ button.
 
 ## Keeping it as a video
 
-A **Download video** button in the gift editor writes an eighteen-second MP4 of the
-portrait assembling itself.
+A **Download video** button in the gift editor writes an MP4 of the portrait as it plays on
+the page: the first word typed, the words gathering, the photograph coming up through them,
+the camera going in among the letters with its magnifier and out again, and the finished
+portrait held. Then the LOVIQUE card. Thirty-six seconds.
 
-It is not a screen recording. `src/lib/video/film.ts` composes each frame from scratch
-onto a canvas that is never in the document: the sakura background, the portrait drawn by
-the same WebGL engine the page uses, petals, the title and the closing card. No part of
-the interface can appear in it because no part of the interface is ever drawn into it.
+The page and the film ask the same [`playback.ts`](src/lib/typography-engine/playback.ts)
+for each moment, and the same WebGL engine draws what it says, so there is one camera and
+one set of words and not two that have to be kept alike. [`cut.ts`](src/lib/video/cut.ts)
+only says where the film comes in, how long it holds at the end, and when the card arrives.
 
-It has a shape of its own ([`storyboard.ts`](src/lib/video/storyboard.ts)): in among the
-words, back until they are a photograph, a slow lean towards the face while a few of the words
-rise out of the picture in colour, then the portrait as a framed print with its title, and
-the LOVIQUE card last. The raised words keep off faces and stay in shot. All of it is a pure
-function of time and seeded randomness, so the same inputs give the same film, and a slow
-machine drops frames rather than producing a shorter one.
-
-It is a different thing from the live portrait and is called something different. The page
-never shows one as if it were the other.
+It is not a screen recording. `src/lib/video/film.ts` draws each frame onto a canvas that is
+never in the document, at the film's own size. The two captions are set there to match the
+page's; no button or hint can appear, because none is ever drawn. All of it is a pure
+function of time, so the same inputs give the same film, and a slow machine drops frames
+rather than producing a shorter one.
 
 `src/lib/video/record.ts` turns that into a file. WebCodecs was the other candidate and
 would have allowed faster-than-real-time rendering, but it hands back raw chunks and needs
@@ -462,9 +480,10 @@ timestamps on a fast display, which some players will not accept. The encoder an
 run through a rehearsal first, because both stall on their first frames.
 
 MP4/H.264 is tried first and WebM/VP9 is the fallback; whichever is used is named in the
-interface before you start, and in the file's extension. Export height is 1080, dropping
-to 720 on a narrow viewport or a machine with four cores or fewer, and the frame takes the
-framing you chose — 4:5, 1:1 or 4:3.
+interface before you start, and in the file's extension. The shorter side is 1080 — 1080 by
+1350 for 4:5, 1080 square, 1440 by 1080 for 4:3 — dropping to 720 on a machine with four
+cores or fewer, or one that is timed beforehand and found too slow. A file is around 40 MB:
+thousands of small letters in motion are close to the hardest thing there is to compress.
 
 ## Deliberately not here
 
@@ -489,7 +508,7 @@ still lifted out of it.
   current browser, Safari included.
 - The reference's share link, its pricing and its backend were not examined and are not
   reproduced.
-- **Video export renders in real time.** Eighteen seconds of waiting, because the frames
+- **Video export renders in real time.** Thirty-six seconds of waiting, because the frames
   are pushed to a live encoder. Faster would mean WebCodecs and a hand-written muxer.
 - **Firefox cannot currently export MP4** and will fall back to WebM; very old browsers
   without MediaRecorder are told plainly that they cannot export at all, rather than being
@@ -577,8 +596,8 @@ src/
     language-library/         97 languages, font manifest, font preloading
     envelope/wax.ts           presses a seal
     gift/                     links, records, limits, upload
-    video/                    storyboard, film, recorder
+    video/                    cut, film, recorder
 scripts/fetch-fonts.mjs       builds the self-hosted subsets in public/fonts
 tools/bake-*.mjs              makes public/atlas, public/envelope, public/branch
-tests/                        npm test
+tests/                        npm test; browser/ has test:share and test:film
 ```

@@ -15,6 +15,8 @@ const SRC = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "src")
 registerHooks({
   resolve(specifier, context, next) {
     if (specifier === "server-only") return { url: "data:text/javascript,", shortCircuit: true };
+    // Next's own entry points, which are files and not a listed set of exports.
+    if (/^next\/(server|headers)$/.test(specifier)) return next(`${specifier}.js`, context);
     let file = null;
     if (specifier.startsWith("@/")) file = path.join(SRC, specifier.slice(2));
     else if (specifier.startsWith(".") && context.parentURL?.startsWith("file:")) {

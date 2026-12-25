@@ -7,6 +7,7 @@
  * reason they are on the photo route: so that a withdrawn gift is withdrawn
  * even for someone holding the link.
  */
+import { cache } from "react";
 import type { Metadata } from "next";
 import { readGift } from "@/lib/gift/store";
 import { giftState } from "@/lib/gift/record";
@@ -20,10 +21,21 @@ export const dynamic = "force-dynamic";
 
 type Params = { params: Promise<{ token: string }> };
 
+/** Read once per request, though the metadata and the page both ask. */
+const look = cache(async (token: string) => {
+  if (!storageReady()) return { record: null, state: "missing" as const };
+  try {
+    const record = await readGift(token);
+    return { record, state: giftState(record) };
+  } catch {
+    return { record: null, state: "unreachable" as const };
+  }
+});
+
 export async function generateMetadata({ params }: Params): Promise<Metadata> {
   const { token } = await params;
-  const record = storageReady() ? await readGift(token) : null;
-  if (!record || giftState(record) !== "ok") {
+  const { record, state } = await look(token);
+  if (!record || state !== "ok") {
     return { title: "LOVIQUE", robots: { index: false, follow: false } };
   }
 
@@ -58,10 +70,7 @@ export async function generateMetadata({ params }: Params): Promise<Metadata> {
 
 export default async function HostedGiftPage({ params }: Params) {
   const { token } = await params;
-  if (!storageReady()) return <GiftClosed reason="missing" />;
-
-  const record = await readGift(token);
-  const state = giftState(record);
+  const { record, state } = await look(token);
   if (state !== "ok" || !record) return <GiftClosed reason={state === "ok" ? "missing" : state} />;
 
   if (record.passHash && !(await holdsPass(token))) {

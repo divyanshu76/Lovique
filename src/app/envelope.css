@@ -454,3 +454,7 @@
 }
 
 .gift-acts .btn { flex: 1 1 auto; }
+
+/* Where the picture would be, in a link that did not bring one. */
+.gift-no-picture { width: 100%; align-content: center; justify-items: center; min-height: 15rem; text-align: center; }
+.gift-no-picture h2 { font: 600 clamp(1.25rem, 3.4vw, 1.6rem) / 1.3 var(--font-brand); }

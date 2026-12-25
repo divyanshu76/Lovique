@@ -19,14 +19,14 @@ import type { CropTransform } from "@/lib/image-processing/sampler";
 import type { FramingId } from "@/lib/framing";
 import type { StyleMode } from "@/lib/typography-engine/types";
 
-export const RECORD_VERSION = 1;
+export const RECORD_VERSION = 2;
 
 export interface GiftRecord {
   v: number;
   token: string;
-  created: string;
-  /** ISO date, or null for a gift that does not expire on its own. */
-  expires: string | null;
+  /** ISO dates, both the server's own. The second is fixed when the first is. */
+  createdAt: string;
+  expiresAt: string;
   revoked: boolean;
   /** SHA-256 of the sender's manage key. The key itself is never stored. */
   manageHash: string;
@@ -93,9 +93,14 @@ export function secretMatches(given: string, storedHash: string): boolean {
 
 export type GiftState = "ok" | "missing" | "revoked" | "expired";
 
-export function giftState(record: GiftRecord | null): GiftState {
+/**
+ * Whether a gift may be opened, asked afresh on every request.
+ *
+ * Written so that anything other than a date still to come means expired. A
+ * record whose end is missing or unreadable must not turn out to last for ever.
+ */
+export function giftState(record: GiftRecord | null, now = Date.now()): GiftState {
   if (!record) return "missing";
   if (record.revoked) return "revoked";
-  if (record.expires && Date.parse(record.expires) < Date.now()) return "expired";
-  return "ok";
+  return now < Date.parse(record.expiresAt) ? "ok" : "expired";
 }

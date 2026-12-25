@@ -12,6 +12,7 @@
 import { useEffect, useState } from "react";
 import dynamic from "next/dynamic";
 import { Button } from "@/components/ui/Button";
+import { GiftClosed } from "@/components/gift/GiftClosed";
 import { GiftExperience } from "@/components/gift/GiftExperience";
 import { CornerBranch } from "@/components/atmosphere/CornerBranch";
 import { usePortrait } from "@/hooks/usePortrait";
@@ -41,7 +42,7 @@ export function HostedGift({
   const [photo, setPhoto] = useState<DecodedPhoto | null>(null);
   // Gone and unreachable are different things to be told. One is final; the
   // other is a train going through a tunnel.
-  const [lost, setLost] = useState<"gone" | "offline" | null>(null);
+  const [lost, setLost] = useState<"gone" | "expired" | "offline" | null>(null);
   const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
@@ -53,7 +54,7 @@ export function HostedGift({
         });
         if (!res.ok) {
           const final = res.status >= 400 && res.status < 500 && res.status !== 429;
-          if (!dropped) setLost(final ? "gone" : "offline");
+          if (!dropped) setLost(res.status === 410 ? "expired" : final ? "gone" : "offline");
           return;
         }
         const blob = await res.blob();
@@ -103,16 +104,7 @@ export function HostedGift({
     );
   }
 
-  if (lost) {
-    return (
-      <div className="page gift-closed">
-        <div className="gift-closed-card">
-          <h1>This gift is no longer here.</h1>
-          <p>The person who sent it may have taken it back, or the link may have expired.</p>
-        </div>
-      </div>
-    );
-  }
+  if (lost) return <GiftClosed reason={lost === "expired" ? "expired" : "missing"} />;
 
   return (
     <div className="page">

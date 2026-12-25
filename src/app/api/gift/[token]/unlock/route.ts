@@ -37,7 +37,9 @@ export async function POST(req: Request, ctx: { params: Promise<{ token: string 
   const form = await boundedForm(req, 4096).catch(() => null);
   const pass = form?.get("passcode");
   const record = await readGift(token);
-  if (!record || giftState(record) !== "ok" || !record.passHash) {
+  const state = giftState(record);
+  if (state === "expired") return NextResponse.json({ error: "This gift has expired." }, { status: 410 });
+  if (!record || state !== "ok" || !record.passHash) {
     return NextResponse.json({ error: "No." }, { status: 404 });
   }
   if (typeof pass !== "string") {

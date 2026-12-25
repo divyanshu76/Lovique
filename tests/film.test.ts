@@ -1,72 +1,78 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import {
-  ACCENT_LIFE, FILM_FPS, FILM_FRAMES, FILM_SECONDS, LEAN, accentAt, chooseAccents, shotAt, type Seat,
-} from "@/lib/video/storyboard";
+import { readFileSync } from "node:fs";
+import { Playback } from "@/lib/typography-engine/playback";
+import { TIMELINE_END, TIMING, type Frame } from "@/lib/typography-engine/timeline";
+import { CARD_AT, FILM_FPS, FILM_FRAMES, FILM_FROM, FILM_SECONDS, cutAt } from "@/lib/video/cut";
 
-const at = (t: number, focus: [number, number] = [0.1, 0.2], worldW = 0.8) =>
-  shotAt({ t, start: { zoom: 26, y: 0.002 }, focus, worldW });
+const SPOTS: [number, number][] = [[-0.2, 0.25], [0.18, 0.05], [-0.05, -0.3]];
+const engine = {
+  atlas: { words: [{ text: "I love you" }] },
+  layout: { start: { zoom: 26, y: 0.002 } },
+  tourSpots: SPOTS,
+} as unknown as ConstructorParameters<typeof Playback>[0];
 
-test("the same moment is always the same shot", () => {
-  for (let i = 0; i <= FILM_FRAMES; i += 7) assert.deepEqual(at(i / FILM_FPS), at(i / FILM_FPS));
+/** What the film shows, frame by frame, up to the closing card. */
+const playback = new Playback(engine);
+const frames: { t: number; f: Frame }[] = [];
+for (let i = 0; i / FILM_FPS < CARD_AT; i++) {
+  const { t } = cutAt(i / FILM_FPS);
+  frames.push({ t, f: playback.at(t) });
+}
+const near = (t: number) => frames[Math.round((t - FILM_FROM) * FILM_FPS)].f;
+
+test("the same moment is always the same frame", () => {
+  const again = new Playback(engine);
+  for (const { t, f } of frames) assert.deepEqual(again.at(t), f);
 });
 
-test("the first frame already has words in it, and the brand is nowhere but the end", () => {
-  assert.ok(at(0).frame.reveal > 0.2);
-  assert.ok(at(0).frame.typed > 50);
-  for (let t = 0; t < 15; t += 0.1) assert.equal(at(t).card, 0);
-  assert.equal(at(FILM_SECONDS).card, 1);
+test("the film runs at the page's own speed, from the first letter to the last", () => {
+  assert.ok(cutAt(0).t > TIMING.typeStart && cutAt(0).t < TIMING.typeStart + TIMING.perChar);
+  assert.ok(Math.abs(cutAt(10).t - cutAt(0).t - 10) < 1e-9);
+  assert.ok(cutAt(CARD_AT).t >= TIMELINE_END + 3, "time to look at the finished picture");
+  assert.equal(FILM_FRAMES, FILM_SECONDS * FILM_FPS);
 });
 
-test("the camera never jumps from one frame to the next", () => {
-  for (const focus of [[0.3, 0.4], [-0.4, -0.5], [0, 0]] as [number, number][]) {
-    let was = at(0, focus);
-    for (let i = 1; i <= FILM_FRAMES; i++) {
-      const now = at(i / FILM_FPS, focus);
-      assert.ok(Math.abs(Math.log(now.frame.zoom / was.frame.zoom)) < 0.035, `zoom at frame ${i}`);
-      assert.ok(Math.abs(now.frame.x - was.frame.x) * now.frame.zoom < 0.02, `x at frame ${i}`);
-      assert.ok(Math.abs(now.print - was.print) < 0.05);
-      was = now;
-    }
+test("it tells the whole story, in order", () => {
+  // Letters typed, one after another, with nothing else there yet.
+  assert.ok(near(1.2).typed < 2.5 && near(3).typed > 5 && near(3).reveal === 0);
+  // Words gathering, and not a photograph yet.
+  assert.ok(near(7).reveal > 0.3 && near(7).reveal < 0.9 && near(7).photo === 0);
+  // The photograph arriving, and then arrived and seen whole.
+  assert.ok(near(12).photo > 0.2 && near(12).photo < 0.8);
+  assert.ok(near(16.5).photo === 1 && near(16.5).zoom < 1.01);
+  // In among the letters, with the magnifier on them.
+  for (const t of [22, 24, 26, 27.5]) assert.ok(near(t).zoom > 2.6 && near(t).spot === 1, `close at ${t}`);
+  // And out again, to stay.
+  for (const { t, f } of frames) {
+    if (t < TIMELINE_END) continue;
+    assert.ok(Math.abs(f.zoom - 1) < 1e-6 && f.spot === 0 && f.photo === 1 && f.line2 === 1);
   }
 });
 
-test("once the photograph is there, the camera stays inside it and close to whole", () => {
-  for (const worldW of [0.8, 1, 4 / 3])
-    for (let t = 8.8; t <= FILM_SECONDS; t += 0.05) {
-      const { zoom, x, y } = at(t, [worldW / 2, -0.5], worldW).frame;
-      assert.ok(zoom >= 0.999 && zoom <= LEAN + 0.001);
-      assert.ok(Math.abs(x) <= (worldW / 2) * (1 - 1 / zoom) + 1e-6);
-      assert.ok(Math.abs(y) <= 0.5 * (1 - 1 / zoom) + 1e-6);
-    }
+test("up close, the camera visits more than one place", () => {
+  const close = frames.filter(({ f }) => f.zoom > 2.6).map(({ f }) => f);
+  const visited = SPOTS.map(([x, y]) => Math.min(...close.map((f) => Math.hypot(f.spotX - x, f.spotY - y))));
+  assert.ok(visited.filter((d) => d < 0.03).length >= 2, visited.join(" "));
 });
 
-const seats: Seat[] = Array.from({ length: 3000 }, (_, i) => ({
-  word: i % 97,
-  x: ((i * 37) % 800) / 1000 - 0.4,
-  y: ((i * 91) % 1000) / 1000 - 0.5,
-  half: 0.006 + ((i * 13) % 14) / 1000,
-}));
-
-test("raised words are chosen the same way every time, apart, in shot and off what matters", () => {
-  const face = (x: number, y: number) => (Math.hypot(x, y - 0.1) < 0.2 ? 0 : 1);
-  const pick = () => chooseAccents(seats, 0.8, [0.1, 0.2], face);
-  const chosen = pick();
-  assert.deepEqual(chosen, pick());
-  assert.ok(chosen.length >= 5, `only ${chosen.length}`);
-  assert.equal(new Set(chosen.map((c) => c.word)).size, chosen.length);
-  for (const c of chosen) {
-    assert.ok(face(c.x, c.y) > 0);
-    assert.ok(c.at + ACCENT_LIFE < 12.8, "everything has gone back before the print is made");
-    const cam = at(c.at + 0.8).frame;
-    const edge = (Math.abs(c.x - cam.x) + c.half * c.grow) * cam.zoom;
-    assert.ok(edge < 0.4, `word runs out of the frame: ${edge}`);
+test("the camera never jumps", () => {
+  for (let i = 1; i < frames.length; i++) {
+    const [a, b] = [frames[i - 1].f, frames[i].f];
+    assert.ok(Math.abs(Math.log(b.zoom / a.zoom)) < 0.035, `zoom at frame ${i}`);
+    assert.ok(Math.hypot(b.x - a.x, b.y - a.y) * b.zoom < 0.035, `move at frame ${i}`);
   }
 });
 
-test("a raised word goes up, comes down, and leaves nothing behind", () => {
-  const a = { word: 0, x: 0, y: 0, half: 0.01, grow: 10, at: 10, tone: 0 };
-  assert.equal(accentAt(a, 10), 0);
-  assert.ok(accentAt(a, 10.8) > 0.99);
-  assert.equal(accentAt(a, 10 + ACCENT_LIFE), 0);
+test("the brand is the last thing in it and appears nowhere else", () => {
+  for (const { t } of frames) assert.equal(cutAt(t - FILM_FROM).card, 0);
+  assert.equal(cutAt(FILM_SECONDS).card, 1);
+});
+
+test("page and film ask the same playback, and neither has a camera of its own", () => {
+  const read = (p: string) => readFileSync(new URL(`../src/lib/${p}`, import.meta.url), "utf8");
+  for (const file of ["typography-engine/scene.ts", "video/film.ts"]) {
+    assert.match(read(file), /new Playback\(/, file);
+    assert.doesNotMatch(read(file), /frameAt|zoom:/, file);
+  }
 });

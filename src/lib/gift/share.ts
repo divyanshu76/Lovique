@@ -8,7 +8,8 @@
  * server sees it, nothing is stored, and there is nothing to revoke because
  * there is nothing held.
  *
- * What this cannot carry is the photograph. See the note in README.
+ * What this cannot carry is the photograph, and the page it opens says so
+ * rather than showing some other one. See the note in README.
  */
 
 import { sanitiseGift, type GiftConfig } from "./types";
@@ -57,9 +58,15 @@ export function giftLink(gift: GiftConfig): string {
   return `${base}/gift#${encodeGift(gift)}`;
 }
 
-/** The gift this page was opened with, if any. */
-export function giftFromLocation(): GiftConfig | null {
+/**
+ * What this page was opened with.
+ *
+ * Three answers and not two. A link that has lost its end somewhere is still
+ * somebody's gift, and must not be mistaken for no link at all, which is the
+ * one case where the site's own example is the right thing to show.
+ */
+export function giftFromLocation(): GiftConfig | "broken" | null {
   if (typeof window === "undefined") return null;
   const token = window.location.hash.replace(/^#/, "");
-  return token ? decodeGift(token) : null;
+  return token ? (decodeGift(token) ?? "broken") : null;
 }

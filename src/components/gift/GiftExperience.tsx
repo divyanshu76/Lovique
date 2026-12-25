@@ -52,6 +52,16 @@ const TOUCHED = [
   "[data-fold]", ".fold-shade", "[data-on]", "[data-portrait-stage]",
 ].join(",");
 
+/** Stands in for the picture when there is not one: ready at once, and inert. */
+const nothing = () => {};
+const NO_PICTURE = {
+  state: { ready: true, failed: null, still: false },
+  sleep: nothing,
+  playFrom: nothing,
+  animate: nothing,
+  replay: nothing,
+};
+
 type Phase = "sealed" | "opening" | "letter" | "waiting" | "portrait";
 
 export function GiftExperience({
@@ -60,7 +70,8 @@ export function GiftExperience({
   description,
 }: {
   gift: GiftConfig;
-  portrait: PortraitHandle;
+  /** Null when the link did not bring a photograph. Nothing takes its place. */
+  portrait: PortraitHandle | null;
   /** What the picture is, for screen readers. */
   description: string;
 }) {
@@ -70,7 +81,7 @@ export function GiftExperience({
   const timeline = useRef<gsap.core.Timeline | null>(null);
   const entrance = useRef<gsap.core.Tween | null>(null);
 
-  const { sleep, playFrom, animate, replay, state } = portrait;
+  const { sleep, playFrom, animate, replay, state } = portrait ?? NO_PICTURE;
   // Read by the timeline when it gets there, not when it was built.
   const ready = useRef(false);
   useEffect(() => {
@@ -356,13 +367,27 @@ export function GiftExperience({
             onClick={goOn}
             disabled={phase !== "letter"}
           >
-            {phase === "waiting" ? "Gathering the words\u2026" : "Turn to your portrait"}
+            {phase === "waiting"
+              ? "Gathering the words\u2026"
+              : portrait
+                ? "Turn to your portrait"
+                : "Put the letter down"}
           </Button>
         </div>
       </div>
 
       <div className="gift-stage gift-reveal" data-portrait-stage>
-        <PortraitStage portrait={portrait} title={shown(gift, "portraitTitle")} description={description} />
+        {portrait ? (
+          <PortraitStage portrait={portrait} title={shown(gift, "portraitTitle")} description={description} />
+        ) : (
+          <div className="gift-closed-card gift-no-picture">
+            <h2>The photograph is not in this link.</h2>
+            <p>
+              Only the letter was sent this way. For the portrait, ask{" "}
+              {gift.sender.trim() || "whoever sent it"} to share the link that carries the picture.
+            </p>
+          </div>
+        )}
         <div className="gift-words">
           <p className="gift-salut">{shown(gift, "recipient")},</p>
           <div className="gift-letter-text">
@@ -375,7 +400,7 @@ export function GiftExperience({
           <p className="gift-sign">{shown(gift, "sender")}</p>
           {phase === "portrait" ? (
             <div className="gift-acts">
-              {state.still ? (
+              {!portrait ? null : state.still ? (
                 <Button variant="primary" onClick={() => animate(PICK_UP)} className="btn-compact">
                   Play the portrait
                 </Button>

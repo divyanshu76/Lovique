@@ -1,0 +1,134 @@
+/** The built site, a stand-in bucket behind it, a clock to turn, and Chrome. */
+import { spawn } from "node:child_process";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { createServer } from "node:net";
+import { tmpdir } from "node:os";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import path from "node:path";
+import { chromium } from "playwright-core";
+import { openBucket } from "../bucket.mjs";
+
+export const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
+const freePort = () =>
+  new Promise((done) => {
+    const s = createServer().listen(0, () => {
+      const { port } = s.address();
+      s.close(() => done(port));
+    });
+  });
+
+/** Run `next build` first: this starts what was built. */
+export async function openSite({ hosting = true } = {}) {
+  const dir = mkdtempSync(path.join(tmpdir(), "lovique-test-"));
+  const clock = path.join(dir, "clock");
+  const bucket = await openBucket();
+  const port = await freePort();
+  const r2 = hosting ? "test" : "";
+  const server = spawn(process.execPath, [path.join(ROOT, "node_modules/next/dist/bin/next"), "start", "-p", String(port)], {
+    cwd: ROOT,
+    stdio: ["ignore", "ignore", process.env.TEST_LOUD ? "inherit" : "ignore"],
+    env: {
+      ...process.env,
+      NODE_OPTIONS: `--import ${pathToFileURL(path.join(ROOT, "tests/browser/clock.mjs"))}`,
+      TEST_CLOCK: clock,
+      R2_ACCOUNT_ID: r2, R2_ACCESS_KEY_ID: r2, R2_SECRET_ACCESS_KEY: r2, R2_BUCKET: r2,
+      R2_ENDPOINT: bucket.url,
+      GIFT_COOKIE_SECRET: "test",
+      GIFT_LIFETIME_MINUTES: "",
+    },
+  });
+  const base = `http://localhost:${port}`;
+  for (let i = 0; ; i++) {
+    if (await fetch(base).then((r) => r.ok, () => false)) break;
+    if (i > 150) throw new Error("the site did not start; has it been built?");
+    await new Promise((r) => setTimeout(r, 200));
+  }
+  return {
+    base,
+    bucket,
+    /** Move the server's clock this many minutes on from the real one. */
+    later: (minutes) => writeFileSync(clock, String(Math.round(minutes * 60_000))),
+    async close() {
+      const gone = new Promise((r) => server.once("exit", r));
+      server.kill();
+      await gone;
+      await bucket.close();
+      rmSync(dir, { recursive: true, force: true });
+    },
+  };
+}
+
+export const openChrome = () =>
+  chromium.launch({
+    channel: "chrome",
+    headless: true,
+    args: ["--enable-gpu", "--ignore-gpu-blocklist", "--hide-scrollbars", ...(process.platform === "win32" ? ["--use-angle=d3d11"] : [])],
+  });
+
+export const PHONE = { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true };
+export const DESKTOP = { viewport: { width: 1280, height: 1000 }, deviceScaleFactor: 2 };
+
+/** A picture nobody else has: a face in one colour, with a band under it. */
+export async function uniquePhoto(browser, seed = 0) {
+  const page = await browser.newPage();
+  const url = await page.evaluate((s) => {
+    const c = Object.assign(document.createElement("canvas"), { width: 1200, height: 1500 });
+    const g = c.getContext("2d");
+    const dot = (x, y, r, f) => { g.fillStyle = f; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); };
+    g.fillStyle = "#0c0e1e"; g.fillRect(0, 0, 1200, 1500);
+    dot(600, 650, 450, `hsl(${45 + s * 97} 90% 62%)`);
+    dot(450, 570, 80, "#14141e"); dot(750, 570, 80, "#14141e");
+    g.strokeStyle = "#a01e28"; g.lineWidth = 46; g.beginPath(); g.arc(600, 700, 230, 0.35, 2.8); g.stroke();
+    g.fillStyle = `hsl(${200 + s * 61} 80% 58%)`; g.fillRect(100, 1220 + s * 70, 1000, 80);
+    // Something to look at up close, so that the tour has places to go.
+    for (let i = 0; i < 260; i++) { g.fillStyle = `hsl(${(i * 47) % 360} 70% ${30 + ((i * 13) % 50)}%)`; g.fillRect((i * 173) % 1200, 60 + ((i * 97) % 220), 18, 26); }
+    return c.toDataURL("image/png");
+  }, seed);
+  await page.close();
+  return { name: "mine.png", mimeType: "image/png", buffer: Buffer.from(url.split(",")[1], "base64") };
+}
+
+/** From the front page to the wrapping table, with this photograph. */
+export async function wrap(page, base, photo, { colour = false, framing, live } = {}) {
+  await page.goto(base);
+  await page.locator("input[type=file]").first().setInputFiles(photo);
+  await page.getByRole("button", { name: "Use this photo" }).click();
+  if (colour) await page.getByRole("button", { name: /^Full colour/ }).click();
+  if (framing) await page.getByRole("button", { name: framing }).click();
+  if (live) await live();
+  await page.getByRole("button", { name: /Wrap it as a gift/ }).click();
+  await page.getByLabel("Who it is for").fill("Mira");
+  await page.getByLabel("Who it is from").fill("Dev");
+}
+
+/**
+ * How alike two pictures are: 1 the same, 0 nothing to do with each other.
+ *
+ * Both are brought down to a size where one letter does not matter and what the
+ * picture shows does, and then correlated. `part` is the piece to look at, as
+ * fractions of the width and height.
+ */
+export async function likeness(page, a, b, part = [0, 0, 1, 1]) {
+  return page.evaluate(
+    async ([one, two, [x, y, w, h]]) => {
+      const W = 96, H = 120;
+      const read = async (data) => {
+        const img = await createImageBitmap(await (await fetch(`data:image/png;base64,${data}`)).blob());
+        const c = new OffscreenCanvas(W, H);
+        const g = c.getContext("2d", { willReadFrequently: true });
+        g.imageSmoothingQuality = "high";
+        g.drawImage(img, x * img.width, y * img.height, w * img.width, h * img.height, 0, 0, W, H);
+        const px = g.getImageData(0, 0, W, H).data;
+        const v = new Float64Array(W * H * 3);
+        for (let i = 0, k = 0; i < px.length; i++) if (i % 4 !== 3) v[k++] = px[i];
+        const mean = v.reduce((s, n) => s + n, 0) / v.length;
+        return v.map((n) => n - mean);
+      };
+      const [p, q] = [await read(one), await read(two)];
+      let pq = 0, pp = 0, qq = 0;
+      for (let i = 0; i < p.length; i++) { pq += p[i] * q[i]; pp += p[i] ** 2; qq += q[i] ** 2; }
+      return pq / Math.sqrt(pp * qq || 1);
+    },
+    [a.toString("base64"), b.toString("base64"), part],
+  );
+}

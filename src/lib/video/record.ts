@@ -13,18 +13,20 @@
  * So: MediaRecorder, fed by a stream whose frames this module pushes by
  * hand. `captureStream(0)` means the canvas emits nothing on its own; every
  * frame in the file is one this code asked for. Rendering is paced against
- * the wall clock, and what is drawn is always one of the film's own five
- * hundred and forty moments — the one that is due — so a slow machine skips
- * some instead of producing a stretched eighteen seconds of someone else's
- * film.
+ * the wall clock, and what is drawn is always one of the film's own numbered
+ * moments — the one that is due — so a slow machine skips some instead of
+ * producing a stretched and different film.
  */
 
 import { hushScenery } from "@/lib/render/pulse";
 import { Film, type FilmOptions } from "./film";
-import { FILM_FPS, FILM_FRAMES, FILM_SECONDS } from "./storyboard";
+import { FILM_FPS, FILM_FRAMES, FILM_SECONDS } from "./cut";
 
 /** Tried in order. The first the browser admits to is the one used. */
 const CODECS = [
+  // High profile first: small letters in motion are the hardest thing there is
+  // to compress, and it keeps more of them in the same number of bytes.
+  { mime: "video/mp4;codecs=avc1.640028", ext: "mp4", label: "MP4 (H.264)" },
   { mime: "video/mp4;codecs=avc1.42E01E", ext: "mp4", label: "MP4 (H.264)" },
   { mime: "video/mp4;codecs=avc1", ext: "mp4", label: "MP4 (H.264)" },
   { mime: "video/mp4", ext: "mp4", label: "MP4" },
@@ -64,17 +66,33 @@ export interface RenderHandle {
 export const CANCELLED = "cancelled";
 
 /**
- * Height of the exported frame.
+ * The shorter side of the film: 1080, or 720 on a device that cannot keep up.
  *
- * 1080 where there is room for it. A phone encoding 1080p in real time
- * while also running the portrait's WebGL will drop frames and heat up, so
- * narrow viewports get 720 — which is still more than the picture needs to
- * survive being sent to someone.
+ * It is found out and not guessed. The film is opened large and timed, and only
+ * if its own frames take too much of a thirtieth of a second, with an encoder
+ * still to be fed out of the same thirtieth, is it opened again smaller.
  */
-function exportHeight(): number {
-  if (typeof window === "undefined") return 1080;
-  const small = window.innerWidth < 820 || navigator.hardwareConcurrency <= 4;
-  return small ? 720 : 1080;
+const LARGE = 1080;
+const SMALL = 720;
+const TOO_SLOW = 14;
+
+async function openFilm(opts: FilmOptions, stopped: () => boolean): Promise<Film> {
+  if (navigator.hardwareConcurrency > 4) {
+    const film = await Film.open(opts, LARGE).catch(() => null);
+    if (film) {
+      film.warmUp();
+      // A second look before settling for less: a machine that has only just
+      // been asked can be slow for a moment and quick from then on.
+      for (let look = 0; look < 2; look++) {
+        if (stopped() || film.pace() < TOO_SLOW) return film;
+        await new Promise((r) => setTimeout(r, 400));
+      }
+      film.dispose();
+    }
+  }
+  const film = await Film.open(opts, SMALL);
+  film.warmUp();
+  return film;
 }
 
 /**
@@ -141,7 +159,7 @@ export function renderFilm(
     let onHide: (() => void) | null = null;
 
     try {
-      film = await Film.open(opts, exportHeight());
+      film = await openFilm(opts, () => cancelled);
       if (cancelled) throw new Error(CANCELLED);
       const movie = film;
 
@@ -153,12 +171,11 @@ export function renderFilm(
         mimeType: format.mime,
         // Enough for the letters to stay letters, and still a file that can
         // be sent in a message.
-        videoBitsPerSecond: film.height >= 1000 ? 7_500_000 : 4_500_000,
+        videoBitsPerSecond: Math.round(film.width * film.height * FILM_FPS * 0.24),
       };
 
       // Everything involved is used once before it is needed, or it would all
       // wake up during the opening second and take that second with it.
-      film.warmUp();
       await rehearse(stream, track, options);
       if (cancelled) throw new Error(CANCELLED);
 

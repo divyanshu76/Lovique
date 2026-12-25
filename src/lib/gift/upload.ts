@@ -41,16 +41,30 @@ export interface HostedGiftResult {
   manageKey: string;
 }
 
-export async function hostGift(opts: {
+export interface SentGift extends HostedGiftResult {
+  /** When it closes, by this device's clock. For telling the sender, no more:
+      the server keeps its own time and never asks for this one. */
+  until: number;
+  /** What was wrapped. A link goes on opening this, whatever is changed since. */
+  photo: DecodedPhoto;
+  wrapping: string;
+}
+
+/** Everything but the photograph, as one thing that can be compared. */
+export const wrappingOf = (o: Pick<HostOptions, "gift" | "crop" | "framing" | "colour">) =>
+  JSON.stringify([o.gift, o.crop, o.framing, o.colour]);
+
+export interface HostOptions {
   photo: DecodedPhoto;
   gift: GiftConfig;
   crop: CropTransform;
   framing: FramingId;
   colour: StyleMode;
-  expiresDays: number | null;
   passcode: string;
   social: boolean;
-}): Promise<HostedGiftResult> {
+}
+
+export async function hostGift(opts: HostOptions): Promise<SentGift> {
   const body = new FormData();
   body.set("photo", await encodeForUpload(opts.photo), "photo.webp");
   body.set("gift", JSON.stringify(opts.gift));
@@ -59,14 +73,14 @@ export async function hostGift(opts: {
   body.set("colour", opts.colour);
   body.set("social", opts.social ? "1" : "0");
   if (opts.passcode) body.set("passcode", opts.passcode);
-  if (opts.expiresDays) body.set("expiresDays", String(opts.expiresDays));
 
   const res = await fetch("/api/gift", { method: "POST", body });
   if (!res.ok) {
     const said = (await res.json().catch(() => null)) as { error?: string } | null;
     throw new Error(said?.error ?? "The gift could not be sent.");
   }
-  return (await res.json()) as HostedGiftResult;
+  const { token, manageKey, lasts } = (await res.json()) as HostedGiftResult & { lasts: number };
+  return { token, manageKey, until: Date.now() + lasts, photo: opts.photo, wrapping: wrappingOf(opts) };
 }
 
 /**
@@ -88,11 +102,13 @@ export async function revokeHosted(token: string, manageKey: string): Promise<vo
   if (!res.ok) throw new Error("That gift could not be withdrawn.");
 }
 
-export async function hostingAvailable(): Promise<boolean> {
+/** How many minutes a gift sent from here stays open, or 0 if none can be sent. */
+export async function hostingMinutes(): Promise<number> {
   try {
     const res = await fetch("/api/gift", { method: "OPTIONS" });
-    return res.headers.get("x-gift-hosting") === "ready";
+    if (res.headers.get("x-gift-hosting") !== "ready") return 0;
+    return Number(res.headers.get("x-gift-minutes")) || 0;
   } catch {
-    return false;
+    return 0;
   }
 }

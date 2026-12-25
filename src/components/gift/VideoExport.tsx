@@ -3,7 +3,7 @@
 /**
  * Keeping the film.
  *
- * The render runs in real time — eighteen seconds of it — so this is not a
+ * The render runs in real time, for as long as the film is, so this is not a
  * button that does something invisible and then surprises you. It shows the
  * stage, the proportion done, and a way out, and it says which format the
  * file will be before you commit to waiting.
@@ -19,6 +19,7 @@ import {
   type Stage,
   type VideoFormat,
 } from "@/lib/video/record";
+import { FILM_SECONDS } from "@/lib/video/cut";
 import type { FilmOptions } from "@/lib/video/film";
 import type { DecodedPhoto } from "@/lib/image-processing/decode";
 import type { CropTransform } from "@/lib/image-processing/sampler";
@@ -121,8 +122,9 @@ export function VideoExport({
     <div className="film-box">
       <h3 className="label">Keep it as a video</h3>
       <p className="wrap-note">
-        A short film to send: the words wake, gather into your picture, and a
-        few of them step forward to be read. Eighteen seconds
+        The portrait as you watched it: the first words, the picture gathering
+        out of them, the slow look at the letters up close, and the whole of it
+        again. About {Math.round(FILM_SECONDS)} seconds
         {format ? `, saved as ${format.label}` : ""}. It is filmed in real time,
         so keep this page open while it works.
       </p>

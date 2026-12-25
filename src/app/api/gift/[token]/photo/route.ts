@@ -19,6 +19,10 @@ import { holdsPass } from "@/lib/gift/unlock";
 
 export const runtime = "nodejs";
 
+/** Private, and never kept by anything in between. A shared cache holding the
+    picture would undo the checks below; one holding a refusal would outlast it. */
+const UNKEPT = { "Cache-Control": "private, no-store" };
+
 export async function GET(req: Request, ctx: { params: Promise<{ token: string }> }) {
   if (!storageReady()) return new NextResponse(null, { status: 404 });
   const { token } = await ctx.params;
@@ -27,23 +31,25 @@ export async function GET(req: Request, ctx: { params: Promise<{ token: string }
   }
 
   const record = await readGift(token);
-  // One answer for missing, revoked and expired. Telling them apart would
-  // let someone with a guessed token learn that it was once real.
-  if (giftState(record) !== "ok" || !record) return new NextResponse(null, { status: 404 });
+  const state = giftState(record);
+  if (state === "expired") return new NextResponse(null, { status: 410, headers: UNKEPT });
+  // One answer for missing and revoked. Telling them apart would let someone
+  // with a guessed token learn that it was once real.
+  if (state !== "ok" || !record) return new NextResponse(null, { status: 404, headers: UNKEPT });
 
   if (record.passHash && !(await holdsPass(token))) {
     return new NextResponse(null, { status: 401 });
   }
 
   const bytes = await getObject(record.photo.key);
-  if (!bytes) return new NextResponse(null, { status: 404 });
+  // The record is there and its photograph is not. That is said, and never
+  // covered over with some other picture.
+  if (!bytes) return new NextResponse(null, { status: 404, headers: UNKEPT });
 
   return new NextResponse(bytes as unknown as BodyInit, {
     headers: {
       "Content-Type": record.photo.type,
-      // Private, and never kept by anything in between. A shared cache
-      // holding this would undo the check above.
-      "Cache-Control": "private, no-store",
+      ...UNKEPT,
       "Content-Disposition": "inline",
       "X-Content-Type-Options": "nosniff",
     },

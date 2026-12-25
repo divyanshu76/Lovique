@@ -43,7 +43,7 @@ const STEPS: Step[] = [
   {
     n: "5",
     title: "Share the love",
-    body: "Make a private link, or keep the whole thing as an eighteen-second video you can send anywhere.",
+    body: "Make a private link, or keep the whole performance as a video you can send anywhere.",
   },
 ];
 

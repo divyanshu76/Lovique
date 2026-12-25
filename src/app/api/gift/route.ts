@@ -11,7 +11,7 @@
  */
 import { NextResponse } from "next/server";
 import { storageReady, putObject } from "@/lib/storage/r2";
-import { newObjectKey, newToken, hashManageKey, hashPasscode } from "@/lib/gift/record";
+import { RECORD_VERSION, newObjectKey, newToken, hashManageKey, hashPasscode } from "@/lib/gift/record";
 import { writeGift } from "@/lib/gift/store";
 import { sanitiseGift } from "@/lib/gift/types";
 import {
@@ -28,6 +28,7 @@ import {
 import { sanitiseCrop } from "@/lib/gift/store";
 import { randomBytes } from "node:crypto";
 import { DEFAULT_FRAMING } from "@/lib/framing";
+import { giftLifetimeMinutes } from "@/lib/gift/lifetime";
 
 export const runtime = "nodejs";
 
@@ -78,7 +79,6 @@ export async function POST(req: Request) {
   const gift = sanitiseGift(json(form.get("gift")));
   const crop = json(form.get("crop"));
   const passcode = text(form.get("passcode"), 32);
-  const days = Number(text(form.get("expiresDays"), 4) ?? "");
 
   const token = newToken();
   const manageKey = randomBytes(24).toString("base64url");
@@ -100,14 +100,16 @@ export async function POST(req: Request) {
     throw err;
   }
 
+  // One reading of one clock, so the two dates cannot disagree. Nothing the
+  // sender's browser says is consulted.
+  const made = Date.now();
+  const lasts = giftLifetimeMinutes() * 60_000;
+
   await writeGift({
-    v: 1,
+    v: RECORD_VERSION,
     token,
-    created: new Date().toISOString(),
-    expires:
-      Number.isFinite(days) && days > 0
-        ? new Date(Date.now() + Math.min(days, 365) * 86400_000).toISOString()
-        : null,
+    createdAt: new Date(made).toISOString(),
+    expiresAt: new Date(made + lasts).toISOString(),
     revoked: false,
     manageHash: hashManageKey(manageKey),
     passHash: passcode ? hashPasscode(passcode) : null,
@@ -128,7 +130,7 @@ export async function POST(req: Request) {
   // The manage key is returned exactly once and stored only as a hash. If
   // the sender loses it they can no longer revoke the gift, which is the
   // price of not having accounts.
-  return NextResponse.json({ token, manageKey }, { status: 201 });
+  return NextResponse.json({ token, manageKey, lasts }, { status: 201 });
 }
 
 /**
@@ -165,11 +167,14 @@ function pick<T extends string>(
  *
  * The editor asks before it offers the choice, because a build with no R2
  * configured should not show a sender a button that will fail. It answers
- * with one header and no body: nothing here is worth a payload.
+ * in headers and no body: nothing here is worth a payload.
  */
 export function OPTIONS() {
   return new NextResponse(null, {
     status: 204,
-    headers: { "x-gift-hosting": storageReady() ? "ready" : "off" },
+    headers: {
+      "x-gift-hosting": storageReady() ? "ready" : "off",
+      "x-gift-minutes": String(giftLifetimeMinutes()),
+    },
   });
 }

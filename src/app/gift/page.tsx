@@ -13,13 +13,13 @@ import { GiftPage } from "@/components/gift/GiftPage";
 export const metadata: Metadata = {
   title: "LOVIQUE — a little surprise for you",
   description:
-    "Someone has written you a letter. Open it to find their photograph, rewritten in thousands of words.",
+    "Someone has written you a letter. Open it when you have a quiet moment.",
   openGraph: {
     type: "website",
     siteName: "LOVIQUE",
     title: "LOVIQUE — a little surprise for you ❤",
     description:
-      "Someone has written you a letter. Open it to find their photograph, rewritten in thousands of words.",
+      "Someone has written you a letter. Open it when you have a quiet moment.",
   },
   twitter: {
     card: "summary_large_image",

@@ -36,7 +36,7 @@ const Atmosphere = dynamic(() => import("@/components/atmosphere/Atmosphere"), {
 import { Button, GiftIcon, PhotoIcon, ReplayIcon, buttonClass } from "@/components/ui/Button";
 import { GiftCreator } from "@/components/gift/GiftCreator";
 import { GiftExperience } from "@/components/gift/GiftExperience";
-import type { HostedGiftResult } from "@/lib/gift/upload";
+import type { SentGift } from "@/lib/gift/upload";
 import { GIFT_DEFAULT, type GiftConfig } from "@/lib/gift/types";
 import { usePortrait } from "@/hooks/usePortrait";
 import { loadSamplePhoto } from "@/lib/image-processing/sample-photo";
@@ -79,7 +79,7 @@ export function LovePhoto() {
   // Kept here rather than in the wrapping room, which is left every time the
   // sender looks at their own gift. The key it holds is the only way to take
   // the photograph back, and it is handed out once.
-  const [sent, setSent] = useState<HostedGiftResult | null>(null);
+  const [sent, setSent] = useState<SentGift | null>(null);
   /*
     Whether a photograph of the visitor's own has replaced the sample.
 

@@ -35,8 +35,8 @@ export async function readGift(token: string): Promise<GiftRecord | null> {
     return {
       v: RECORD_VERSION,
       token,
-      created: str(raw.created) ?? new Date(0).toISOString(),
-      expires: str(raw.expires),
+      createdAt: str(raw.createdAt) ?? "",
+      expiresAt: str(raw.expiresAt) ?? "",
       revoked: raw.revoked === true,
       manageHash: str(raw.manageHash) ?? "",
       passHash: str(raw.passHash),

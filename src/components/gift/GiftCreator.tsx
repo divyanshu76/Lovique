@@ -22,11 +22,12 @@ import { giftLink } from "@/lib/gift/share";
 import { VideoExport } from "@/components/gift/VideoExport";
 import {
   hostGift,
-  hostingAvailable,
+  hostingMinutes,
   readWithdrawalKey,
   revokeHosted,
   withdrawalKey,
-  type HostedGiftResult,
+  wrappingOf,
+  type SentGift,
 } from "@/lib/gift/upload";
 import type { DecodedPhoto } from "@/lib/image-processing/decode";
 import type { CropTransform } from "@/lib/image-processing/sampler";
@@ -161,6 +162,9 @@ function ShareCard({
   );
 }
 
+const clockTime = (ms: number) =>
+  new Date(ms).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+
 const NEVER = () => () => {};
 const BLOCKED = "This browser would not allow copying. Try opening the page in Chrome or Safari.";
 
@@ -188,8 +192,8 @@ export function GiftCreator({
   gift: GiftConfig;
   onChange: (gift: GiftConfig) => void;
   /** The gift that has been sent to storage, if one has. */
-  sent: HostedGiftResult | null;
-  onSent: (sent: HostedGiftResult | null) => void;
+  sent: SentGift | null;
+  onSent: (sent: SentGift | null) => void;
   /** Opens the finished gift in the full experience. */
   onPreview: () => void;
   /** The picture, when there is one to send. */
@@ -204,29 +208,40 @@ export function GiftCreator({
     Two kinds of link, and the difference is the whole privacy question.
 
     The fragment link carries words only and never reaches a server, so the
-    photograph cannot travel with it — open it on another phone and you get
-    the sample. The hosted link works anywhere, because the picture is kept
-    in private storage. The second one is only offered where the deployment
-    actually has storage configured, so nobody is shown a button that
-    cannot work.
+    photograph cannot travel with it, and whoever opens it is told so. The
+    hosted link brings the picture, because that is kept in private storage
+    for as long as the gift is open. It is only offered where the deployment
+    actually has storage configured, and where it is it comes first: a sender
+    who copies the first link they see means the gift, picture and all.
+
+    Null until the server has said which, so that nothing changes places.
   */
-  const [hosting, setHosting] = useState(false);
+  const [minutes, setMinutes] = useState<number | null>(null);
   const [sending, setSending] = useState(false);
   const [trouble, setTrouble] = useState<string | null>(null);
-  const [expiresDays, setExpiresDays] = useState<number | null>(null);
   const [passcode, setPasscode] = useState("");
   const [social, setSocial] = useState(false);
   const [keyCopied, setKeyCopied] = useState<boolean | null>(null);
 
   useEffect(() => {
     let gone = false;
-    void hostingAvailable().then((ok) => {
-      if (!gone) setHosting(ok);
+    void hostingMinutes().then((n) => {
+      if (!gone) setMinutes(n);
     });
     return () => {
       gone = true;
     };
   }, []);
+
+  // A link that has stopped working is not left on the table to be copied.
+  useEffect(() => {
+    if (!sent) return;
+    const id = window.setTimeout(() => {
+      onSent(null);
+      setTrouble("The link you made has expired. You can make a new one.");
+    }, Math.max(0, sent.until - Date.now()));
+    return () => window.clearTimeout(id);
+  }, [sent, onSent]);
 
   const send = async () => {
     if (!photo) return;
@@ -234,7 +249,7 @@ export function GiftCreator({
     setTrouble(null);
     setKeyCopied(null);
     try {
-      onSent(await hostGift({ photo, gift, crop, framing, colour, expiresDays, passcode, social }));
+      onSent(await hostGift({ photo, gift, crop, framing, colour, passcode, social }));
     } catch (err) {
       setTrouble(err instanceof Error ? err.message : "The gift could not be sent.");
     } finally {
@@ -260,7 +275,30 @@ export function GiftCreator({
   const set = <K extends keyof GiftConfig>(key: K, value: GiftConfig[K]) =>
     onChange({ ...gift, [key]: value });
 
+  const changed =
+    sent !== null &&
+    (sent.photo !== photo || sent.wrapping !== wrappingOf({ gift, crop, framing, colour }));
+
   const shareTitle = "Someone has wrapped something for you";
+
+  const wordsOnly = (
+    <>
+      <ShareCard
+        title="The letter on its own"
+        note="Your words and the envelope, without the photograph."
+        link={() => giftLink(gift)}
+        shareTitle={shareTitle}
+      />
+      <p className="wrap-note">
+        This link never sends what you wrote to a server, this one included, so
+        it does not expire and it cannot carry your photograph: whoever opens it
+        reads the letter and is told that the picture was not sent.
+        {minutes === 0
+          ? " Links that bring the picture are not switched on for this site yet."
+          : ""}
+      </p>
+    </>
+  );
 
   return (
     <div className="wrap-grid">
@@ -375,43 +413,27 @@ export function GiftCreator({
           Open it yourself
         </Button>
 
-        <ShareCard
-          title="A link with your words"
-          note="The letter and the envelope. Your photo stays on this device."
-          link={() => giftLink(gift)}
-          shareTitle={shareTitle}
-        />
-        <p className="wrap-note">
-          This link never sends what you wrote to a server, this one included. It
-          also means your photograph does not travel with it: opened on another
-          phone, it shows the sample picture.
-        </p>
-
-        <VideoExport
-          photo={photo}
-          crop={crop}
-          framing={framing}
-          colour={colour}
-          title={gift.portraitTitle}
-          signature={gift.sender}
-        />
-
-        {hosting ? (
+        {minutes ? (
           <div className="wrap-host">
-            <h3 className="label">Or send the picture too</h3>
+            <h3 className="label">Send it, picture and all</h3>
             <p className="wrap-note">
               This puts your photograph in private storage so the gift works on
               anyone&rsquo;s phone. Be clear about what that means: the picture
               leaves this device. It is kept where only this site can read it,
-              never at a public address, and anyone holding the link can open
-              it. You can take it back at any time.
+              never at a public address. For {minutes} minutes after you make it,
+              anyone holding the link can open it, as often as they like. Then
+              it closes. You can take it back sooner.
             </p>
 
             {sent ? (
               <>
                 <ShareCard
-                  title="Your gift is ready"
-                  note="The picture, the letter and the envelope, on any phone."
+                  title={changed ? "The gift you made earlier" : "Your gift is ready"}
+                  note={
+                    changed
+                      ? `Without what you have changed since. Open until ${clockTime(sent.until)}.`
+                      : `The picture, the letter and the envelope, on any phone. Open until ${clockTime(sent.until)}.`
+                  }
                   link={() => `${window.location.origin}/gift/${sent.token}`}
                   shareTitle={shareTitle}
                 />
@@ -449,6 +471,11 @@ export function GiftCreator({
                     </Button>
                   </div>
                 </div>
+                {changed ? (
+                  <Button variant="soft" className="btn-compact" onClick={() => onSent(null)}>
+                    Make a new link
+                  </Button>
+                ) : null}
                 {trouble ? (
                   <p className="notice" role="status">
                     {trouble}
@@ -467,18 +494,6 @@ export function GiftCreator({
                   onChange={(e) => setPasscode(e.target.value.slice(0, 32))}
                   placeholder="Leave empty for none"
                   autoComplete="off"
-                />
-
-                <span className="label">It stops working after</span>
-                <SegmentedControl
-                  label="Expiry"
-                  value={String(expiresDays ?? 0)}
-                  onChange={(v) => setExpiresDays(Number(v) || null)}
-                  options={[
-                    { id: "0", label: "Never", hint: "The link keeps working" },
-                    { id: "7", label: "A week", hint: "Stops working in seven days" },
-                    { id: "30", label: "A month", hint: "Stops working in thirty days" },
-                  ]}
                 />
 
                 <label className="wrap-check">
@@ -521,6 +536,18 @@ export function GiftCreator({
             )}
           </div>
         ) : null}
+        {minutes === 0 ? wordsOnly : null}
+
+        <VideoExport
+          photo={photo}
+          crop={crop}
+          framing={framing}
+          colour={colour}
+          title={gift.portraitTitle}
+          signature={gift.sender}
+        />
+
+        {minutes ? <div className="wrap-host">{wordsOnly}</div> : null}
       </div>
     </div>
   );

@@ -16,7 +16,8 @@
  */
 
 import { PortraitRenderer } from "./portrait-gl";
-import { frameAt, restingFrame, typeSchedule, TIMELINE_END, type Frame } from "./timeline";
+import { Playback } from "./playback";
+import { restingFrame, TIMELINE_END, type Frame } from "./timeline";
 import { prepareTone } from "../image-processing/prepare";
 import type { TonedPhoto } from "../image-processing/tone";
 import type { CropTransform } from "../image-processing/sampler";
@@ -62,7 +63,7 @@ export class PortraitScene {
   private host: HTMLElement | null = null;
   private renderer: PortraitRenderer | null = null;
   private opening: Promise<void>;
-  private schedule: number[] = [];
+  private playback: Playback | null = null;
   private dead = false;
 
   private state: PortraitState;
@@ -276,7 +277,7 @@ export class PortraitScene {
         return;
       }
       this.renderer = renderer;
-      this.schedule = typeSchedule(renderer.atlas.words[0].text);
+      this.playback = new Playback(renderer);
       this.emit({ languages: renderer.atlas.kept, failed: null });
       if (this.toned) {
         renderer.setFraming(this.state.aspect);
@@ -401,11 +402,9 @@ export class PortraitScene {
   /** Draw the present moment. Safe to call at any time, from anywhere. */
   private paint() {
     const r = this.renderer;
-    if (!r) return;
+    if (!r || !this.playback) return;
     const t = this.clock;
-    const frame = this.still
-      ? restingFrame(r.tourSpots)
-      : frameAt({ t, schedule: this.schedule, spots: r.tourSpots, start: r.layout.start });
+    const frame = this.still ? restingFrame(r.tourSpots) : this.playback.at(t);
     this.frame = frame;
     if (this.still) this.holdMix = this.held ? 1 : 0;
 
