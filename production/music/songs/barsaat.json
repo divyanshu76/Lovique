@@ -3,6 +3,20 @@
   "title": "Barsaat",
   "artist": "Banjaare",
   "isrc": null,
+  "version": {
+    "kind": "remix",
+    "said": "LOVIQUE's owner says that this is their own edit or remix, 2026-12-26",
+    "sources": [
+      {
+        "of": "Banjaare & Roni, Barsaat - Single, 2026-07-09",
+        "ask": "Sony Music Entertainment India",
+        "status": "not licensed",
+        "holder": "",
+        "reference": "",
+        "allows": []
+      }
+    ]
+  },
   "master": {
     "file": "Barsaat_-_Banjaare_(Official_Video).wav",
     "seconds": 185.39,

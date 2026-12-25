@@ -564,7 +564,7 @@ const PLAY = ["host", "stream", "commercial"];
 const FILM = [...PLAY, "sync"];
 /** An agreement with nobody, for a recording of a tone. */
 const LEAVE = {
-  id: "khat", title: "Khat", artist: "Navjot Ahuja", isrc: "ZZTST2600001",
+  id: "khat", title: "Khat", artist: "Navjot Ahuja", isrc: "ZZTST2600001", version: { kind: "published" },
   audio: { key: "songs/khat/audio.mp3", type: "audio/mpeg", seconds: 90, bytes: RAMP.length, sha256: print(RAMP), heights: "Q".repeat(600) },
   artwork: { key: "songs/khat/cover.webp", type: "image/webp" },
   recording: { status: "licensed", holder: "Test Records", reference: "T-1", allows: PLAY },
@@ -717,6 +717,8 @@ test("an agreement that does not say enough is no agreement", async () => {
   const { audio, recording, composition, verification } = LEAVE;
   const short: [object, RegExp][] = [
     [{ id: "barsaat" }, /id has to be "khat"/], [{ title: "" }, /title/], [{ artist: undefined }, /artist/], [{ artist: ["Navjot Ahuja"] }, /artist/],
+    [{ version: undefined }, /version\.kind/], [{ version: { kind: "mine" } }, /version\.kind/],
+    [{ recording: { ...recording, status: "own" } }, /recording\.status/], [{ composition: [{ ...composition[0], status: "own" }] }, /composition\[0\]\.status/],
     [{ isrc: undefined }, /isrc/], [{ isrc: null }, /isrc/], [{ isrc: "khat" }, /isrc/],
     [{ audio: undefined }, /audio\.key/], [{ audio: { ...audio, key: "songs/barsaat/audio.mp3" } }, /audio\.key/], [{ audio: { ...audio, type: "audio/wav" } }, /audio\.type/],
     [{ audio: { ...audio, seconds: "90" } }, /seconds/], [{ audio: { ...audio, seconds: 0 } }, /seconds/],
@@ -743,6 +745,37 @@ test("an agreement that does not say enough is no agreement", async () => {
   for (const nothing of [null, 7, "yes", [], {}]) assert.equal(read(nothing).licence, null);
 });
 
+test("one's own song needs nobody's leave, and one's own remix needs that of everybody in it", () => {
+  const read = (change: object) => readLicence("khat", { ...LEAVE, isrc: null, ...change });
+  const mine = { status: "own", holder: "Whoever runs the site", reference: "Written and recorded by them, 2026", allows: PLAY };
+  const changed = { ...LEAVE.composition[0], allows: [...PLAY, "adapt"] };
+  const source = { ...LEAVE.recording, allows: [...PLAY, "adapt"] };
+
+  assert.ok(read({ version: { kind: "original" }, recording: mine, composition: [mine] }).licence);
+  const remix = { version: { kind: "remix", sources: [source] }, recording: mine, composition: [changed] };
+  assert.ok(read(remix).licence);
+
+  const refused: [object, RegExp][] = [
+    // Saying nothing of where it came from, or that it is one's own because one worked on it.
+    [{ version: { kind: "remix" } }, /version\.sources/], [{ version: { kind: "remix", sources: [] } }, /version\.sources/],
+    [{ version: { kind: "remix", sources: [{ ...source, status: "own" }] } }, /sources\[0\]\.status/],
+    [{ version: { kind: "remix", sources: [source, { ...source, status: "not licensed" }] } }, /sources\[1\]\.status/],
+    // Leave to play it is not leave to change it.
+    [{ version: { kind: "remix", sources: [LEAVE.recording] } }, /sources\[0\]\.allows does not have "adapt"/],
+    [{ composition: [LEAVE.composition[0]] }, /composition\[0\]\.allows does not have "adapt"/],
+    [{ composition: [{ ...mine, allows: [...PLAY, "adapt"] }] }, /composition\[0\]\.status/],
+  ];
+  for (const [change, why] of refused) {
+    const { licence, wrong } = read({ ...remix, ...change });
+    assert.equal(licence, null, JSON.stringify(change));
+    assert.match(wrong.join("\n"), why);
+  }
+  const film = [...PLAY, "adapt", "sync"];
+  const all = { synchronization: { status: "licensed" }, recording: { ...mine, allows: film }, composition: [{ ...changed, allows: film }] };
+  assert.equal(read({ ...all, version: { kind: "remix", sources: [{ ...source, allows: film }] } }).licence?.sync, true);
+  assert.equal(read({ ...all, version: { kind: "remix", sources: [source] } }).licence?.sync, false, "whoever has the first recording did not agree to a video");
+});
+
 test("a video takes leave from every one of them, said to be for one, and for everywhere", () => {
   const films = (change: object) => readLicence("khat", { ...TO_FILM, ...change }).licence?.sync;
   assert.equal(films({}), true);
@@ -764,6 +797,8 @@ test("what is written down about each of the eleven is all there, and says that 
     assert.ok(s.audio.seconds > 100 && s.audio.type === "audio/mpeg", e.id);
     assert.deepEqual([s.recording.status, s.composition[0].status, s.synchronization.status, s.upload.status, s.verification.status], ["not licensed", "not licensed", "not licensed", "not uploaded", "not verified"], e.id);
     assert.deepEqual([s.territory, s.from, s.until], [[], null, null]);
+    assert.equal(s.version.kind, "remix");
+    assert.ok(s.version.sources.length && s.version.sources.every((v: { of: string; ask: string; status: string }) => v.of && v.ask && v.status === "not licensed"), "a remix says whose recording is in it");
     assert.equal(readLicence(e.id, s).licence, null, "a credit is not leave");
     files.add(s.master.sha256);
   }

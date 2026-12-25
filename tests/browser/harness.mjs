@@ -26,7 +26,7 @@ export function license(bucket, id, allows = PLAY, more = {}) {
   const put = (name, bytes) => void bucket.songs.set(`songs/${id}/${name}`, { type: "x", bytes });
   put("audio.mp3", RAMP);
   put("song.json", Buffer.from(JSON.stringify({
-    ...KNOWN[id], isrc: "ZZTST2600001",
+    ...KNOWN[id], isrc: "ZZTST2600001", version: { kind: "published" },
     audio: { key: `songs/${id}/audio.mp3`, type: "audio/mpeg", seconds: 90, bytes: RAMP.length, sha256: createHash("sha256").update(RAMP).digest("hex"), heights: HEIGHTS },
     recording: from, composition: [from], synchronization: { status: allows.includes("sync") ? "licensed" : "not licensed" },
     territory: "world", from: "2020-01-01", until: "no end",

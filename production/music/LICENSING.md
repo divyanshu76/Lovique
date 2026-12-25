@@ -1,9 +1,29 @@
 # Leave to play the eleven songs
 
-Where things stood on 25 December 2026: **nobody has given leave for any of the eleven, and none of
+Where things stood on 26 December 2026: **nobody has given leave for any of the eleven, and none of
 them plays.** This is who to ask, what to ask for, and what to do with the answer. It was put
 together from public listings and the labels' own pages. It is not legal advice, and a lawyer who
 works with music in India should read each agreement before it is signed.
+
+## Three kinds of version
+
+LOVIQUE's owner says that the eleven are their own edits and remixes. That is written down for each, as
+`version` in `song.json`. **Working on a song does not make it one's own.** The kinds need different things:
+
+| `version.kind` | What it is | What it needs before it plays |
+| --- | --- | --- |
+| `original` | Written, played and recorded by you, with nothing of anybody else's in it | Nobody's leave. `recording` and `composition` are `"own"`, and there may be no ISRC |
+| `remix` | Made from somebody else's recording: their singing, their music, a sample or a stem of it | Leave from whoever has **each recording in it** (`version.sources`) and from whoever has **the words and tune**, to play it **and to change it** (`adapt`). Only what you added is yours |
+| `published` | The recording as it came out | Leave for the recording, and for the words and tune |
+
+All eleven are written down as `remix`, and nobody has given leave for any of the recordings in them. None is an
+`original`: each has the title, words, tune and singers of a song that somebody else has published.
+Taking the singing out does not change that, because the tune and the playing are theirs as well. Singing one again
+yourself takes away the need for the recording, and not for the words and tune.
+
+Six of the files are within a second of the length of the published song. Without the silence and closing cards at
+their ends, ten of the eleven are within five seconds of it. For KALYANI no published length was found. That does not show that nothing was changed in them. It does mean that a label will
+want to hear exactly what was. **If your edits are other files than these, import those.**
 
 This repository is public. **Keep offers, prices, agreements and recordings out of it.** Copy this
 page into `licensed/`, which git ignores, and tick things off there.
@@ -29,10 +49,11 @@ for the other. Both have to allow each of these:
 | Hosting | keep a copy on our private storage | `host` |
 | Streaming | send part of it, when they ask, to someone choosing it or opening a gift | `stream` |
 | Commercial website | do that on a site that is a business, not a personal page | `commercial` |
+| Changing it | play an edit or a remix of it, and not the recording as it came out | `adapt` |
 | Video | set moving pictures to it, and let the sender keep and share the MP4 | `sync` |
 
-The first three make a song playable. The fourth is separate, usually costs more, and may be
-refused: the song then plays in the gift and is never offered for the video.
+The first three make a published recording playable, and a remix needs the fourth as well. The last is
+separate, usually costs more, and may be refused: the song then plays in the gift and is never offered for the video.
 
 **The artwork needs nobody's leave.** All eleven covers were drawn for LOVIQUE, in code, and copy no album
 cover, photograph or logo: [`covers/`](covers).
@@ -124,8 +145,9 @@ eleven, and to Dilruba Dilnasheen and KALYANI first: `npm run song -- check` ref
 >
 > **Use:** we would keep one copy of each on private storage. The sender chooses up to 60 seconds from
 > anywhere in the song, and our website streams that part to them and to the person who opens the gift. The
-> whole song is never sent, and there is no way to download it from the page. An ordinary gift is open for 20
+> whole song is never sent, and there is no way to download it from the page. An ordinary gift is open for 60
 > minutes, and one sealed for a date for 30 days. The website is commercial.
+> **Our version:** [the recording as published / an edit or remix of it made by us, attached, in which we changed: ...].
 > **Countries:** [worldwide / India]. **Term:** [one year] from [date].
 > **Expected plays:** [number] a month.
 >
@@ -152,6 +174,7 @@ deployed and no code is changed.
    ```json
    {
      "isrc": "INXXX2700001",
+     "version": { "kind": "published" },
      "recording": { "status": "licensed", "holder": "Example Records", "reference": "EX-1, signed 2027-01-05", "allows": ["host", "stream", "commercial"] },
      "composition": [{ "status": "licensed", "holder": "Example Publishing", "reference": "EX-2, signed 2027-01-05", "allows": ["host", "stream", "commercial"] }],
      "synchronization": { "status": "not licensed" },
@@ -162,7 +185,10 @@ deployed and no code is changed.
    }
    ```
 
-   `composition` has one entry for everyone who has a part of the words and tune. `territory` is `"world"` or a
+   For a remix, `version` is `{ "kind": "remix", "sources": [...] }`, with an entry like `recording` for every
+   recording in it, and `"adapt"` in `allows` there and in `composition`. `recording` is then what you made, and may
+   be `"own"`. For a song that is all yours, `kind` is `"original"` and both are `"own"`, with your name as `holder`
+   and how it was made as `reference`. `composition` has one entry for everyone who has a part of the words and tune. `territory` is `"world"` or a
    list such as `["IN", "NP"]`. `until` is the first day it may no longer play. For the video, set
    `synchronization` to `licensed` and add `"sync"` to `allows`, only where it was agreed. It opens only if the
    recording and **every** entry in `composition` have it, and `territory` is `"world"`.

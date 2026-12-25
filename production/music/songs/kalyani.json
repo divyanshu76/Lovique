@@ -3,6 +3,20 @@
   "title": "KALYANI (with Shreya Ghoshal)",
   "artist": "ARJN",
   "isrc": null,
+  "version": {
+    "kind": "remix",
+    "said": "LOVIQUE's owner says that this is their own edit or remix, 2026-12-26",
+    "sources": [
+      {
+        "of": "ARJN, KDS, FIFTY4 & RONN, KALYANI - Single, 2025-11-11, which is the version without Shreya Ghoshal and is 234.5 s",
+        "ask": "MVR, under exclusive licence to Universal Music India",
+        "status": "not licensed",
+        "holder": "",
+        "reference": "",
+        "allows": []
+      }
+    ]
+  },
   "master": {
     "file": "KALYANI_(with_Shreya_Ghoshal)_ARJN_KDS_FIFTY4_RONN_Kya_Fitoor_Door_Raha_Kyun_JaayeNa_Lyrical.wav",
     "seconds": 248.36,

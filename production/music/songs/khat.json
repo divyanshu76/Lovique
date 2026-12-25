@@ -3,6 +3,20 @@
   "title": "Khat",
   "artist": "Navjot Ahuja",
   "isrc": null,
+  "version": {
+    "kind": "remix",
+    "said": "LOVIQUE's owner says that this is their own edit or remix, 2026-12-26",
+    "sources": [
+      {
+        "of": "Navjot Ahuja, Khat - Single, 2025-12-03",
+        "ask": "Navjot Ahuja, under exclusive licence to Warner Music India",
+        "status": "not licensed",
+        "holder": "",
+        "reference": "",
+        "allows": []
+      }
+    ]
+  },
   "master": {
     "file": "Navjot_Ahuja_-_Khat_(Official_Audio).wav",
     "seconds": 296.29,

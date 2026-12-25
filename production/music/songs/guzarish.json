@@ -3,6 +3,20 @@
   "title": "Guzarish",
   "artist": "Satinder Sartaaj",
   "isrc": null,
+  "version": {
+    "kind": "remix",
+    "said": "LOVIQUE's owner says that this is their own edit or remix, 2026-12-26",
+    "sources": [
+      {
+        "of": "Satinder Sartaaj, Guzarish - Single, 2026-09-17",
+        "ask": "T-Series (Super Cassettes Industries)",
+        "status": "not licensed",
+        "holder": "",
+        "reference": "",
+        "allows": []
+      }
+    ]
+  },
   "master": {
     "file": "Guzarish_(गुज़ारिश)_Lyrical_Video_Satinder_Sartaaj_New_Song_2026_Guzarish_Song_T-Series.wav",
     "seconds": 292.39,

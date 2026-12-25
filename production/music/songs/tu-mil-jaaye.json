@@ -3,6 +3,20 @@
   "title": "Tu Mil Jaaye",
   "artist": "Arijit Singh, Sachin-Jigar",
   "isrc": null,
+  "version": {
+    "kind": "remix",
+    "said": "LOVIQUE's owner says that this is their own edit or remix, 2026-12-26",
+    "sources": [
+      {
+        "of": "Sachin-Jigar, Arijit Singh, Ed Sheeran, Madhubanti Bagchi & Kumaar, from the film KING, 2026-12-21",
+        "ask": "T-Series (Super Cassettes Industries)",
+        "status": "not licensed",
+        "holder": "",
+        "reference": "",
+        "allows": []
+      }
+    ]
+  },
   "master": {
     "file": "KING_Tu_Mil_Jaaye_(Audio)_Shah_Rukh_Khan_Sachin-Jigar,Arijit,Ed_Sheeran,Madhubanti,Kumaar.wav",
     "seconds": 315.05,

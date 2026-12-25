@@ -93,14 +93,14 @@ test("a file that is missing, changed, broken or nobody's is said to be, and is 
 test("with nobody's leave nothing is laid out, and what is missing is said", { skip }, () => {
   const { ok, said } = song("check", "khat");
   assert.ok(!ok);
-  for (const why of [/isrc/, /recording\.status has to be "licensed", and it is "not licensed"/, /recording\.allows does not have "host"/, /composition\[0\]/, /territory/, /from/, /verification/]) assert.match(said, why);
+  for (const why of [/version\.sources\[0\]\.status/, /recording\.status has to be "licensed" or "own", and it is "not licensed"/, /recording\.allows does not have "host"/, /composition\[0\]/, /territory/, /from/, /verification/]) assert.match(said, why);
   assert.ok(!existsSync(ready("khat")));
 });
 
 test("filled in, it is laid out as the bucket has it, and taken back when it no longer holds", { skip }, () => {
   const leave = { status: "licensed", holder: "Test", reference: "T", allows: ["host", "stream", "commercial"] };
   const begun = read("licensed", "khat", "song.json");
-  const said = { ...begun, isrc: "ZZTST2600001", recording: leave, composition: [leave], territory: "world", from: "2026-01-01", until: "2090-01-01", verification: { status: "verified", by: "A test", on: "2026-12-25" } };
+  const said = { ...begun, isrc: "ZZTST2600001", version: { kind: "published" }, recording: leave, composition: [leave], territory: "world", from: "2026-01-01", until: "2090-01-01", verification: { status: "verified", by: "A test", on: "2026-12-25" } };
   const write = (change: object = {}) => writeFileSync(at("licensed", "khat", "song.json"), JSON.stringify({ ...said, ...change }));
   write({ master: { ...said.master, match: "unsure" } });
   assert.match(song("check", "khat").said, /Listen to the file/, "one that nobody is sure of has to be listened to");
@@ -135,7 +135,7 @@ test("sent straight to the bucket: every cover and record, and only the recordin
   assert.ok(song("import", "khat", at("songs", "Song 6.wav")).ok);
   const leave = { status: "licensed", holder: "Test", reference: "T", allows: ["host", "stream", "commercial"] };
   const mine = () => read("licensed", "khat", "song.json");
-  const write = (change: object = {}) => writeFileSync(at("licensed", "khat", "song.json"), JSON.stringify({ ...mine(), isrc: "ZZTST2600001", recording: leave, composition: [leave], territory: "world", from: "2026-01-01", until: "2090-01-01", verification: { status: "verified", by: "A test", on: "2026-12-25" }, ...change }));
+  const write = (change: object = {}) => writeFileSync(at("licensed", "khat", "song.json"), JSON.stringify({ ...mine(), isrc: "ZZTST2600001", version: { kind: "published" }, recording: leave, composition: [leave], territory: "world", from: "2026-01-01", until: "2090-01-01", verification: { status: "verified", by: "A test", on: "2026-12-25" }, ...change }));
   write();
   const bucket = await openBucket();
   try {

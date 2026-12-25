@@ -101,6 +101,8 @@ async function bringIn(song, file) {
   const art = await readFile(path.join(root, "public/covers", `${song}.webp`));
   const next = {
     ...said,
+    // Another file may be another version, so what it is has to be said again.
+    ...(file ? { version: { ...said.version, kind: null } } : {}),
     master: { ...master, file: path.basename(at), ...about, bytes: bytes.length, sha256, use: [from, to] },
     audio: { key: audioKey(song), type: "audio/mpeg", seconds: Math.floor(heard.seconds * 10) / 10, bytes: made.length, sha256: print(made), heights },
     artwork: { key: artworkKey(song), type: "image/webp", by: "LOVIQUE", bytes: art.length, sha256: print(art) },

@@ -3,6 +3,20 @@
   "title": "Alfaaz",
   "artist": "Hamza Malik, Zain Zohaib",
   "isrc": null,
+  "version": {
+    "kind": "remix",
+    "said": "LOVIQUE's owner says that this is their own edit or remix, 2026-12-26",
+    "sources": [
+      {
+        "of": "Hamza Malik & Zain Zohaib. The label is read from the listing of the Relight, 2026-11-12",
+        "ask": "Hamza Malik",
+        "status": "not licensed",
+        "holder": "",
+        "reference": "",
+        "allows": []
+      }
+    ]
+  },
   "master": {
     "file": "Alfaaz_(Lyrics)_-_Hamza_Malik_&_Zain_Zohaib.wav",
     "seconds": 183.44,

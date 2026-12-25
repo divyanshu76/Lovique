@@ -3,6 +3,20 @@
   "title": "Jo Tum Mere Ho",
   "artist": "Anuv Jain",
   "isrc": null,
+  "version": {
+    "kind": "remix",
+    "said": "LOVIQUE's owner says that this is their own edit or remix, 2026-12-26",
+    "sources": [
+      {
+        "of": "Anuv Jain, Jo Tum Mere Ho - Single",
+        "ask": "Anuv Jain",
+        "status": "not licensed",
+        "holder": "",
+        "reference": "",
+        "allows": []
+      }
+    ]
+  },
   "master": {
     "file": "Anuv_Jain_-_JO_TUM_MERE_HO_(Official_Video).wav",
     "seconds": 257.58,

@@ -3,6 +3,20 @@
   "title": "Arz Kiya Hai",
   "artist": "Anuv Jain",
   "isrc": null,
+  "version": {
+    "kind": "remix",
+    "said": "LOVIQUE's owner says that this is their own edit or remix, 2026-12-26",
+    "sources": [
+      {
+        "of": "Anuv Jain, Arz Kiya Hai - Coke Studio Bharat, 2025-08-20",
+        "ask": "Universal Music India",
+        "status": "not licensed",
+        "holder": "",
+        "reference": "",
+        "allows": []
+      }
+    ]
+  },
   "master": {
     "file": "Arz_Kiya_Hai_-_Anuv_Jain_Aise_tu_lagay_ki_gulaab_hai_🌹,_aur_waise_hum_toh_tere_hi_gulaam_hain_💫.wav",
     "seconds": 290.6,

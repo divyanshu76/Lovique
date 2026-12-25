@@ -7,7 +7,19 @@
  * Nothing is assumed. A date, a place or a use that is not there is a no, and
  * so is a file that is there with nothing said about it.
  *
+ * It also has to be said what the version is. Working on a song does not make it
+ * one's own, so there are three kinds and they need different things:
+ *
+ *   "original"   written, played and recorded by whoever runs the site, with
+ *                nothing of anybody else's in it. Only here may the recording and
+ *                the words and tune be "own", and it may have no ISRC
+ *   "remix"      made from somebody else's recording. The new recording may be
+ *                "own", but every recording it was made from is in `sources`, and
+ *                those and the words and tune need leave to be changed ("adapt")
+ *   "published"  the recording as it came out
+ *
  *   { "id": "khat", "title": "Khat", "artist": "Navjot Ahuja", "isrc": "…",
+ *     "version": { "kind": "published" },
  *     "audio": { "key": "songs/khat/audio.mp3", "type": "audio/mpeg",
  *                "seconds": 294.9, "bytes": 5898240, "sha256": "…", "heights": "…" },
  *     "artwork": { "key": "songs/khat/cover.webp", "type": "image/webp", "bytes": 21000, "sha256": "…" },
@@ -29,6 +41,8 @@ import { CLIP, isHeights } from "./clip";
 
 /** Keep a copy; send it to whoever is listening; do so on a site that is a business. */
 const TO_PLAY = ["host", "stream", "commercial"] as const;
+/** Make another version of it. */
+const TO_CHANGE = "adapt";
 /** Set pictures to it, and give out the video that comes of it. */
 const TO_FILM = "sync";
 
@@ -61,7 +75,11 @@ export function readLicence(id: string, raw: unknown): { licence: Licence; wrong
   need(o.id === id, `id has to be "${id}"`);
   need(said(o.title), "title has to say what it is called");
   need(said(o.artist), "artist has to say who it is by");
-  need(typeof o.isrc === "string" && /^[A-Z]{2}[A-Z0-9]{3}\d{7}$/.test(o.isrc), "isrc has to be the code of the recording that was agreed on");
+  const version = thing(o.version), { kind } = version;
+  need(kind === "original" || kind === "remix" || kind === "published", 'version.kind has to be "original", "remix" or "published"');
+  // What somebody made at home may never have been given one.
+  const unnumbered = o.isrc === null && (kind === "original" || kind === "remix");
+  need(unnumbered || (typeof o.isrc === "string" && /^[A-Z]{2}[A-Z0-9]{3}\d{7}$/.test(o.isrc)), "isrc has to be the code of the recording that was agreed on");
 
   const { key, type, seconds, bytes, sha256, heights } = thing(o.audio);
   need(key === audioKey(id), `audio.key has to be "${audioKey(id)}"`);
@@ -74,20 +92,27 @@ export function readLicence(id: string, raw: unknown): { licence: Licence; wrong
   need(thing(o.artwork).key === artworkKey(id), `artwork.key has to be "${artworkKey(id)}"`);
 
   const films: boolean[] = [];
-  const grant = (v: unknown, name: string) => {
+  const grant = (v: unknown, name: string, { own = false, change = false } = {}) => {
     const g = thing(v);
     const allows: unknown[] = Array.isArray(g.allows) ? g.allows : [];
-    need(g.status === "licensed", `${name}.status has to be "licensed", and it is ${JSON.stringify(g.status ?? null)}`);
+    need(g.status === "licensed" || (own && g.status === "own"), `${name}.status has to be "licensed"${own ? ' or "own"' : ""}, and it is ${JSON.stringify(g.status ?? null)}`);
     need(said(g.holder), `${name}.holder has to say who gave leave`);
     need(said(g.reference), `${name}.reference has to say which agreement`);
     for (const use of TO_PLAY) need(allows.includes(use), `${name}.allows does not have "${use}"`);
-    for (const use of allows) need([...TO_PLAY, TO_FILM].includes(use as never), `${name}.allows has "${String(use)}", which means nothing here`);
+    if (change) need(allows.includes(TO_CHANGE), `${name}.allows does not have "${TO_CHANGE}", and this is a remix`);
+    for (const use of allows) need([...TO_PLAY, TO_CHANGE, TO_FILM].includes(use as never), `${name}.allows has "${String(use)}", which means nothing here`);
     films.push(allows.includes(TO_FILM));
   };
-  grant(o.recording, "recording");
+  const own = kind === "original", change = kind === "remix";
+  grant(o.recording, "recording", { own: own || change });
+  if (change) {
+    const from: unknown[] = Array.isArray(version.sources) ? version.sources : [];
+    need(from.length > 0, "version.sources has to have every recording that the remix was made from");
+    from.forEach((s, i) => grant(s, `version.sources[${i}]`, { change }));
+  }
   const works: unknown[] = Array.isArray(o.composition) ? o.composition : [];
   need(works.length > 0, "composition has to say who gave leave for the words and the tune");
-  works.forEach((w, i) => grant(w, `composition[${i}]`));
+  works.forEach((w, i) => grant(w, `composition[${i}]`, { own, change }));
   const sync = thing(o.synchronization).status;
   need(sync === "licensed" || sync === "not licensed", 'synchronization.status has to be "licensed" or "not licensed"');
 

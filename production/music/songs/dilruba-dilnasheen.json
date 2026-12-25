@@ -3,6 +3,20 @@
   "title": "Dilruba Dilnasheen",
   "artist": "Rito Riba",
   "isrc": null,
+  "version": {
+    "kind": "remix",
+    "said": "LOVIQUE's owner says that this is their own edit or remix, 2026-12-26",
+    "sources": [
+      {
+        "of": "Rito Riba & Siddhant Kaushal, Dilfek - EP, 2026-10-16",
+        "ask": "Play DMF",
+        "status": "not licensed",
+        "holder": "",
+        "reference": "",
+        "allows": []
+      }
+    ]
+  },
   "master": {
     "file": "Dilruba Dilnasheen.wav",
     "seconds": 177.45,

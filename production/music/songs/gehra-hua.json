@@ -3,6 +3,20 @@
   "title": "Gehra Hua",
   "artist": "Arijit Singh",
   "isrc": null,
+  "version": {
+    "kind": "remix",
+    "said": "LOVIQUE's owner says that this is their own edit or remix, 2026-12-26",
+    "sources": [
+      {
+        "of": "Shashwat Sachdev, Arijit Singh, Irshad Kamil & Armaan Khan, from the film Dhurandhar, 2025-11-27",
+        "ask": "Saregama India",
+        "status": "not licensed",
+        "holder": "",
+        "reference": "",
+        "allows": []
+      }
+    ]
+  },
   "master": {
     "file": "Gehra_Hua_(Lyrical)_Dhurandhar_Ranveer_Singh,_Sara_A,_Shashwat_Sachdev,_Arijit_Singh.wav",
     "seconds": 362.67,
