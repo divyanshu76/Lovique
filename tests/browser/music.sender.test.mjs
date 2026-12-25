@@ -244,6 +244,10 @@ test("every kind that plays is taken, and what is wrong with the rest is said", 
     await at(page, "playing");
     await by(page, "button", "Change song").click();
   }
+  // Three megabytes of nothing after the song are not part of the song.
+  await pick(page, "x", Buffer.concat([sound("tagged.mp3"), Buffer.alloc(3 * 1024 * 1024)]), "song.mp3");
+  await page.locator(".tt").waitFor();
+  await by(page, "button", "Change song").click();
   // The right beginning and then rubbish: only trying to play it tells.
   const hollow = Buffer.from(sound("tagged.m4a"));
   hollow.fill(0xaa, hollow.indexOf("mdat") + 4, hollow.indexOf("mdat") + 20000);
@@ -253,7 +257,7 @@ test("every kind that plays is taken, and what is wrong with the rest is said", 
     [sound("film.mp4"), /not a song/],
     [sound("long.mp3"), /1:35 long.*90 seconds/],
     [sound("tagged.mp3").subarray(0, 900), /not a song|damaged/],
-    [Buffer.concat([sound("tagged.mp3"), Buffer.alloc(3 * 1024 * 1024)]), /MB|damaged|not a song/],
+    [Buffer.concat([sound("tagged.m4a"), Buffer.from([0, 48, 0, 0]), Buffer.from("mdat"), Buffer.alloc(3 * 1024 * 1024 - 8)]), /3\.0 MB.*2\.5 MB/],
     [Buffer.alloc(11 * 1024 * 1024), /11\.0 MB.*2\.5 MB/],
   ]) {
     await pick(page, "x", bytes, "song.mp3");

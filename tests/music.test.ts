@@ -257,6 +257,19 @@ test("an MP4 that hides something in an odd way has it painted over, or is refus
     assert.equal(bare.length, file.length);
     assert.equal(sniffMusic(bare)!.type, "audio/mp4");
   }
+  // A shop's box can be inside the one that older files keep beside the sound.
+  const at = Buffer.from(m4a).indexOf("esds") - 4;
+  const inner = bytes(be(12), "frma", "mp4a", be(8 + NAME.length), "pinf", NAME);
+  const nested = bytes(m4a.slice(0, at), be(8 + inner.length), "wave", inner, m4a.slice(at));
+  for (const name of ["mp4a", "stsd", "stbl", "minf", "mdia", "trak", "moov"]) {
+    const box = Buffer.from(nested).lastIndexOf(name, at) - 4;
+    assert.ok(box > 0, name);
+    nested.set(be(Buffer.from(nested).readUInt32BE(box) + 8 + inner.length), box);
+  }
+  assert.ok(has(nested, NAME) && !has(withoutTags(nested, "audio/mp4")!, NAME), "in a wave");
+  const stuffed = m4a.slice();
+  stuffed.set(Buffer.from("esds"), Buffer.from(m4a).indexOf("udta"));
+  assert.ok(!has(withoutTags(stuffed, "audio/mp4")!, NAME), "under a name that is allowed");
   // What follows cannot be followed, so none of it can be vouched for.
   assert.equal(withoutTags(bytes(m4a, be(5), "uuid", NAME), "audio/mp4"), null);
   // Half of something is not sent.

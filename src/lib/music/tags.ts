@@ -115,13 +115,15 @@ const bareMp3 = (b: Uint8Array) => join(mp3Runs(b).map((r) => b.subarray(r.from,
 
 /* --- MP4 ------------------------------------------------------------------ */
 
-const OPENED = new Set(["moov", "trak", "mdia", "minf", "stbl", "edts", "mvex", "moof", "traf"]);
+const OPENED = new Set(["moov", "trak", "mdia", "minf", "stbl", "edts", "mvex", "moof", "traf", "wave"]);
 const NEEDED = new Set([
   "ftyp", "styp", "mdat", "sidx", "mvhd", "tkhd", "elst", "mdhd", "smhd", "stts", "stsc", "stsz", "stz2", "stco", "co64",
   "ctts", "stss", "sgpd", "sbgp", "sdtp", "mehd", "trex", "mfhd", "tfhd", "tfdt", "trun",
-  // Beside the description of the sound, where a shop's own box can be too.
-  "esds", "chan", "btrt", "wave", "dOps", "alac", "srat",
 ]);
+/** What a decoder has to be told. These are short, and one that is not has something else in it. */
+const SHORT: Record<string, number> = {
+  dinf: 36, frma: 12, mp4a: 12, srat: 16, btrt: 20, dfLa: 50, alac: 64, esds: 128, chan: 256, dOps: 280, "\0\0\0\0": 8,
+};
 
 /** Painted over and not cut out, because the sound is found by how far into the file it is. */
 function bareMp4(b: Uint8Array): Uint8Array<ArrayBuffer> | null {
@@ -163,7 +165,7 @@ function bareMp4(b: Uint8Array): Uint8Array<ArrayBuffer> | null {
           if (size < 8 || e + size > end || inside > e + size || !walk(inside, e + size)) return false;
           e += size;
         }
-      } else if (!NEEDED.has(name) && !(name === "dinf" && end - at <= 36) && !(name === "dfLa" && end - at <= 50)) {
+      } else if (!NEEDED.has(name) && !(Object.hasOwn(SHORT, name) && end - at <= SHORT[name])) {
         out.set([0x66, 0x72, 0x65, 0x65], at + 4); // "free": space with nothing in it
         out.fill(0, body, end);
       }

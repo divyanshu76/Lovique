@@ -141,13 +141,16 @@ export function GiftExperience({
   useEffect(() => () => tune?.reset(), [tune]);
 
   // The server gives nothing more out once a gift has closed, but a sound is
-  // most often all here by then. So while one is heard, it is asked now and again.
+  // most often all here by then. So from the first note on it is asked now and
+  // again, except while nobody is looking or listening.
   useEffect(() => {
     const sounds = [sound, tune].filter((s) => s !== null);
     if (!closed || !sounds.length) return;
     let gone = false;
     const id = window.setInterval(async () => {
-      if (!sounds.some((s) => s.now().at === "playing") || !(await closed()) || gone) return;
+      const at = sounds.map((s) => s.now().at);
+      if (!at.includes("playing") && (document.hidden || !at.some((a) => a === "paused" || a === "ended"))) return;
+      if (!(await closed()) || gone) return;
       window.clearInterval(id);
       for (const s of sounds) s.end();
     }, 10_000);
