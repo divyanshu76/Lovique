@@ -1,7 +1,9 @@
 # Where the eleven songs live
 
-As of 25 December 2026 the private bucket `lovique-music` **exists**, sound has been sent to it and fetched back
-unchanged, and the site has no key for it yet. So the eleven songs are listed, and none of them plays. Who has to give leave, and for what, is in
+As of 25 December 2026 the private bucket `lovique-music` **exists**, and sound has been sent to it and
+fetched back unchanged. It holds a record for each of the eleven songs, every one saying "not licensed", and
+no recording and no cover yet: the site shows the covers from its own files. The site has no key for the
+bucket. So the eleven songs are listed, and none of them plays. Who has to give leave, and for what, is in
 [`LICENSING.md`](LICENSING.md).
 
 ## Two buckets, with nothing in common
@@ -10,7 +12,7 @@ unchanged, and the site has no key for it yet. So the eleven songs are listed, a
 | --- | --- | --- |
 | Bucket | `lovique-gifts` | `lovique-music`: Asia-Pacific, Standard, no public address, no domain, no CORS rule |
 | Holds | photographs, voices, letters, and songs senders bring themselves | only recordings somebody has licensed to LOVIQUE |
-| Who puts things there | the site, when a gift is made | you, by hand |
+| Who puts things there | the site, when a gift is made | you, with `npm run song -- upload` |
 | What the site may do | read, write, delete | **read, and nothing else** |
 | Cleared out | yes, by its lifecycle rules and once a day by the site | never. **Give it no rule that deletes.** The one it was made with only drops uploads left half done |
 | Settings | `R2_BUCKET`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` | `R2_MUSIC_BUCKET`, `R2_MUSIC_ACCESS_KEY_ID`, `R2_MUSIC_SECRET_ACCESS_KEY` |
