@@ -9,6 +9,14 @@
         "dev"
       ],
       "port": 3000
+    },
+    {
+      "name": "songs",
+      "runtimeExecutable": "node",
+      "runtimeArgs": [
+        "tools/listen.mjs"
+      ],
+      "port": 4311
     }
   ]
 }

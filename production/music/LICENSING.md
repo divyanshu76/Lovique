@@ -35,7 +35,8 @@ the titles of videos ("Official Video", "Lyrical", "Lyrics"), some have a video'
 at the end, and they have next to nothing above 16.5 kHz, which is what is left when a file has once been
 compressed for the web. A WAV made from that is no better than what it was made from.
 
-They are good for hearing how the site will be. **Do not upload them.** When a label gives leave, ask it for
+They are good for hearing how the site will be: `npm run listen` opens the whole site on this computer with all
+eleven in the record player, and answers nobody else. **Do not upload them.** When a label gives leave, ask it for
 the recording as well, and import that.
 
 ## What leave has to cover

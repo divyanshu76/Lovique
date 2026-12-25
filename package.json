@@ -10,6 +10,7 @@
     "typecheck": "tsc --noEmit",
     "test": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --import ./tests/setup.mjs --test \"tests/*.test.ts\"",
     "song": "node --env-file-if-exists=.env.local --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --import ./tests/setup.mjs tools/song.mjs",
+    "listen": "next build && node tools/listen.mjs",
     "test:letter": "node --test tests/browser/letter.test.mjs",
     "test:extras": "node --test --test-concurrency=1 tests/browser/extras.sender.test.mjs tests/browser/extras.open.test.mjs",
     "test:finish": "node --test tests/browser/finish.test.mjs",
