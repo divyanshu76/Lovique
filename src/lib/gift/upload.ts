@@ -63,7 +63,7 @@ export const wrappingOf = (o: Pick<HostOptions, "gift" | "crop" | "framing" | "c
   // What is switched off was not sent, so changing it changes nothing.
   return JSON.stringify([
     o.gift, o.crop, o.framing, o.colour,
-    secret.on && secret, voice.on && voice.recording?.url, music.on && music.song?.track.src, capsule.on && capsule,
+    secret.on && secret, voice.on && voice.recording?.url, music.on && [music.song?.track.src, music.song?.track.part], capsule.on && capsule,
   ]);
 };
 
@@ -119,7 +119,7 @@ export async function hostGift(opts: HostOptions, onProgress: (part: number) => 
   }
   if (music.on && music.song) {
     const { from, id, track, clip, blob } = music.song;
-    if (from === "spotify") body.set("music", JSON.stringify({ track: id, provider: from }));
+    if (from === "spotify") body.set("music", JSON.stringify({ track: id, provider: from, part: track.part ?? undefined }));
     else if (from === "library") body.set("music", JSON.stringify({ track: id, ...clip }));
     else if (blob) {
       if (blob.size > MUSIC.bytes) throw new Error("That song is too large to send. Choose a shorter part of it.");

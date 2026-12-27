@@ -89,7 +89,7 @@ async function soundtrackOf({ music, token, gift }: GiftRecord): Promise<Soundtr
   if (music.kind === "spotify") {
     // As it is called there now, and if it has gone from the list the rest of the gift is as it was.
     if (!entry?.spotify) return null;
-    return { title: entry.title, line: entry.by, src: songAddress(entry.spotify), seconds: 0, cover: entry.cover, spotify: entry.spotify };
+    return { title: entry.title, line: entry.by, src: songAddress(entry.spotify), seconds: 0, cover: entry.cover, spotify: entry.spotify, part: music.part };
   }
   const terms = entry && termsOf(entry, await openTerms(placeOf(await headers())));
   // Leave to play it may have ended since, or not be for where they are. Then there is no song, and the rest is as it was.

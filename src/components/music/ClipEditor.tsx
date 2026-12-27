@@ -7,6 +7,9 @@
  * to the other end of it in one press. The tall one is what lies round the part,
  * closer to for a short one, so that a second is wide enough to take hold of. It
  * is still while somebody is holding it, and only afterwards moves along.
+ *
+ * Of a song that Spotify plays nothing is known of how loud it is where, so there
+ * the lines are only a ruler, all alike. It can begin at whole seconds.
  */
 import { useId, useMemo, useState, type KeyboardEvent, type PointerEvent } from "react";
 import { CLIP, exactly, moved, readHeights, type Clip } from "@/lib/music/clip";
@@ -23,13 +26,19 @@ const percent = (part: number) => `${(part * 100).toFixed(3)}%`;
 
 type Hold = { what: "start" | "end" | "all"; x: number; from: number; perPixel: number; view: number; span: number };
 
-export function ClipEditor({ seconds, heights, clip, sound, onChange }: {
+const ruler = (n: number) => Array.from({ length: n }, (_, i) => (i % 5 ? 0.16 : 0.34));
+
+export function ClipEditor({ seconds, heights, clip, sound, onChange, grid = 0.1, all = "The whole song" }: {
   /** How long the whole song is. */
   seconds: number;
-  heights: string;
+  heights: string | null;
   clip: Clip;
   sound: MusicSound;
   onChange: (next: Clip) => void;
+  /** What it can begin at, in seconds: every tenth, or every whole one. */
+  grid?: number;
+  /** What all of it is called. */
+  all?: string;
 }) {
   const id = useId();
   const [hold, setHold] = useState<Hold | null>(null);
@@ -37,7 +46,7 @@ export function ClipEditor({ seconds, heights, clip, sound, onChange }: {
   const { start, length } = clip, end = start + length;
   const span = hold?.span ?? Math.min(Math.max(VIEW.least, Math.min(VIEW.most, length * 3)), seconds / (1 - 2 * PAST));
   const near = Math.min(600, Math.round((seconds / span) * 92));
-  const [tall, narrow] = useMemo(() => [bars(readHeights(heights, near)), bars(readHeights(heights, 120))], [heights, near]);
+  const [tall, narrow] = useMemo(() => (heights ? [readHeights(heights, near), readHeights(heights, 120)] : [ruler(near), ruler(120)]).map(bars), [heights, near]);
   const view = hold?.view ?? Math.max(-PAST * span, Math.min(seconds + PAST * span - span, start + length / 2 - span / 2));
   const needle = at === "playing" || at === "paused" || at === "loading" ? start + heard : null;
 
@@ -51,17 +60,17 @@ export function ClipEditor({ seconds, heights, clip, sound, onChange }: {
     setHold({ what, x: e.clientX, from: what === "end" ? end : start, perPixel: span / wide, view, span });
   };
   const drag = (e: PointerEvent<HTMLElement>) => {
-    if (hold) onChange(moved(clip, hold.what, hold.from + (e.clientX - hold.x) * hold.perPixel, seconds));
+    if (hold) onChange(moved(clip, hold.what, hold.from + (e.clientX - hold.x) * hold.perPixel, seconds, grid));
   };
   const held = (what: Hold["what"]) => ({ onPointerDown: take(what), onPointerMove: drag, onPointerUp: () => setHold(null), onPointerCancel: () => setHold(null), onLostPointerCapture: () => setHold(null) });
 
   const nudge = (what: Hold["what"]) => (e: KeyboardEvent) => {
     const now = what === "end" ? end : start;
-    const step = e.shiftKey ? 0.1 : 0.5;
+    const step = what === "end" ? (e.shiftKey ? 0.1 : 0.5) : Math.max(grid, e.shiftKey ? 0.1 : 0.5);
     const by = { ArrowLeft: -step, ArrowDown: -step, ArrowRight: step, ArrowUp: step, PageDown: -5, PageUp: 5, Home: -seconds, End: seconds }[e.key];
     if (by === undefined) return;
     e.preventDefault();
-    onChange(moved(clip, what, now + by, seconds));
+    onChange(moved(clip, what, now + by, seconds, grid));
   };
   const slider = (what: Hold["what"], label: string) => {
     const now = what === "end" ? end : start;
@@ -89,14 +98,14 @@ export function ClipEditor({ seconds, heights, clip, sound, onChange }: {
           type="range"
           min={0}
           max={Math.max(0, Math.round((seconds - length) * 10) / 10)}
-          step={0.1}
+          step={grid}
           value={start}
-          onChange={(e) => onChange(moved(clip, "all", Number(e.target.value), seconds))}
+          onChange={(e) => onChange(moved(clip, "all", Number(e.target.value), seconds, grid))}
           aria-label="Go to anywhere in the song"
           aria-valuetext={`from ${exactly(start)}`}
         />
       </div>
-      <div className="clip-ends" aria-hidden="true"><span>0:00</span><span>The whole song</span><span>{exactly(seconds).slice(0, -2)}</span></div>
+      <div className="clip-ends" aria-hidden="true"><span>0:00</span><span>{all}</span><span>{exactly(seconds).slice(0, -2)}</span></div>
 
       <div className="clip-near" data-held={hold?.what}>
         <div className="clip-strip" style={{ width: percent(seconds / span), transform: `translateX(${percent(-view / seconds)})` }}>

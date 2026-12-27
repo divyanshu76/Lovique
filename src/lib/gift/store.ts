@@ -32,7 +32,7 @@ import { AUDIO_TYPES, MUSIC_TYPES } from "./audio";
 import type { Capsule } from "./capsule";
 import { VOICE, readPeaks, readSecret, tidyText } from "./extras";
 import { entryOf } from "@/lib/music/catalogue";
-import { readClip } from "@/lib/music/clip";
+import { readClip, readPart } from "@/lib/music/clip";
 import { BEFORE, LONGEST_BEFORE, MUSIC } from "@/lib/music/song";
 import { validZone } from "./when";
 import { IDENTITY_CROP, type CropTransform } from "@/lib/image-processing/sampler";
@@ -159,6 +159,11 @@ function voiceOf(raw: unknown): GiftRecord["voice"] {
 export const songTitle = (raw: unknown) =>
   (typeof raw === "string" ? tidyText(raw.slice(0, MUSIC.title * 2)).replace(/\s+/g, " ").slice(0, MUSIC.title).trim() : "") || "Our song";
 
+const partOf = (raw: unknown) => {
+  const { start, length, of } = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
+  return readPart(start, length, of);
+};
+
 function musicOf(raw: unknown): GiftRecord["music"] {
   const o = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
   if (o.kind === "track") {
@@ -170,7 +175,7 @@ function musicOf(raw: unknown): GiftRecord["music"] {
   }
   if (o.kind === "spotify") {
     const id = String(o.id), track = str(o.track);
-    return entryOf(id) && track && /^[A-Za-z0-9]{22}$/.test(track) ? { kind: "spotify", id, track } : null;
+    return entryOf(id) && track && /^[A-Za-z0-9]{22}$/.test(track) ? { kind: "spotify", id, track, part: partOf(o.part) } : null;
   }
   const key = str(o.key);
   const type = MUSIC_TYPES.find((t) => t === o.type);

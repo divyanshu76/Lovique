@@ -13,6 +13,7 @@ export function SongChoice({ value, onChange }: { value: Extras["music"]; onChan
   const [open, setOpen] = useState<"shelf" | "part" | null>(null);
   const box = useRef<HTMLDivElement>(null);
   const { song } = value;
+  const part = song?.from === "spotify" ? song.track.part : song?.clip;
   const set = (next: Song | null, mine: boolean) => {
     // A part cut from a file is held in memory until something else is chosen.
     if (song !== next && song?.blob) URL.revokeObjectURL(song.track.src);
@@ -22,13 +23,13 @@ export function SongChoice({ value, onChange }: { value: Extras["music"]; onChan
     <div ref={box} className="song-choice" tabIndex={-1}>
       {song ? (
         <>
-          <OnTheLabel track={song.track} note={song.from === "spotify" ? `${song.track.line} \u00b7 on Spotify` : `${song.track.line} \u00b7 ${exactly(song.clip.start)} to ${exactly(song.clip.start + song.clip.length)}`} />
+          <OnTheLabel track={song.track} note={[song.track.line, part && `${exactly(part.start)} to ${exactly(part.start + part.length)}`, song.from === "spotify" && "on Spotify"].filter(Boolean).join(" \u00b7 ")} />
           <div className="extra-acts">
-            {song.from === "spotify" ? null : <Button variant="soft" className="btn-compact" onClick={() => setOpen("part")}>Change the part</Button>}
+            <Button variant="soft" className="btn-compact" onClick={() => setOpen("part")}>Change the part</Button>
             <Button variant="soft" className="btn-compact" onClick={() => setOpen("shelf")}>Change song</Button>
             <Button variant="quiet" onClick={() => { set(null, false); box.current?.focus(); }}>Remove it</Button>
           </div>
-          {song.from === "spotify" ? <p className="extra-about">Spotify plays it once they press play: a preview of up to half a minute, or perhaps the whole song if they are signed in to Spotify.</p> : null}
+          {song.from === "spotify" ? <p className="extra-about">Spotify plays it once they press play. {!song.track.part ? "They hear a preview of up to half a minute, or perhaps the whole song if they are signed in to Spotify." : song.track.part.of < 31 ? "They hear your part. If they are signed in to Spotify, it may be the whole song instead." : "They hear your part if they are signed in to Spotify, and a preview if not."}</p> : null}
           {song.from === "device" ? <p className="extra-about">The part you chose stays on this device until you send the gift, and is deleted with it.</p> : null}
         </>
       ) : (

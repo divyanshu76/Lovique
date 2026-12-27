@@ -137,8 +137,8 @@ export function GiftExperience({
   // One player for as long as the page is open. Leaving the page is lifting the needle.
   const tuneSrc = music?.src ?? null;
   const tuneLength = music?.seconds ?? 0;
-  const spotify = music?.spotify;
-  const tune = useMemo(() => (tuneSrc ? soundOf({ src: tuneSrc, seconds: tuneLength, spotify }) : null), [tuneSrc, tuneLength, spotify]);
+  const spotify = music?.spotify, part = music?.part;
+  const tune = useMemo(() => (tuneSrc ? soundOf({ src: tuneSrc, seconds: tuneLength, spotify, part }) : null), [tuneSrc, tuneLength, spotify, part]);
   useEffect(() => () => tune?.reset(), [tune]);
 
   // The server gives nothing more out once a gift has closed, but a sound is

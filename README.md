@@ -398,7 +398,12 @@ the keys are LOVIQUE's, and do only what Spotify's player reports of itself
 ([`spotify.ts`](src/lib/music/spotify.ts)). What comes with that:
 
 - Somebody who is not signed in to Spotify hears the preview that Spotify chose, up to half a minute. Somebody
-  who is may hear the whole song. The part cannot be chosen, and the volume is the device's.
+  who is may hear the whole song. The volume is the device's.
+- The sender chooses a part of what Spotify plays to them, up to 60 seconds and beginning at a whole second. Spotify
+  plays its own recording from there and is told to stop at the end: nothing is copied or cut. The part is kept with
+  how long the song was where it was chosen. Where there is another length to it, a preview and not the whole song or
+  the other way about, the place means nothing, and it is played as if no part had been chosen. So a part of the whole
+  song is heard by those who are signed in to Spotify, and for one that everybody hears the sender brings a copy.
 - The card has to be in sight, as Spotify makes it, with nothing over it. That is a condition of
   [its terms](https://developer.spotify.com/personal/documentation/embeds/terms), so do not hide it, crop it or
   restyle it. The same terms do not allow it for commercial purposes: ask Spotify before charging for a gift.

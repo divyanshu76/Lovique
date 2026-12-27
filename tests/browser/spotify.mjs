@@ -6,7 +6,7 @@
  */
 const SCRIPT = `(() => {
   if (window.SpotifyIframeConfig?.loading) return; // as the real one does
-  const all = (window.__spot = { made: [], long: 12, deaf: false });
+  const all = (window.__spot = { made: [], long: window.__spotLong ?? 12, deaf: false });
   const api = { createController(seat, { uri, height }, made) {
     const heard = {}, tell = (name, data) => (heard[name] ?? []).forEach((fn) => fn({ data }));
     const frame = document.createElement("iframe");
@@ -46,8 +46,9 @@ const SCRIPT = `(() => {
 const HALF = `window.SpotifyIframeConfig = { loading: 1 }; const a = document.createElement("script"); a.id = "spotify-iframeapi-script"; a.src = "https://embed-cdn.spotifycdn.com/second.js"; document.head.append(a);`;
 
 /** Put it in front of this browser. What comes back is every request there was for Spotify. */
-export async function spotify(ctx, { down = false, half = false, slow = 0 } = {}) {
+export async function spotify(ctx, { down = false, half = false, slow = 0, long = 12 } = {}) {
   const asked = Object.assign([], { down, half, slow });
+  await ctx.addInitScript((s) => (window.__spotLong = s), long);
   await ctx.route(/^https:\/\/([^/]*\.)?(spotify\.com|scdn\.co|spotifycdn\.com)\//, async (r) => {
     asked.push({ url: r.request().url(), from: (await r.request().allHeaders()).referer ?? "" });
     if (asked.down || r.request().url().endsWith("/second.js")) return r.abort();

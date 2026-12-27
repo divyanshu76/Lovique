@@ -10,6 +10,7 @@
  * sends the arm across at once, and the first note comes as it lands.
  */
 import { QUIET, Sound, leaveFloor, takeFloor, type SoundState, type Tape } from "@/lib/audio/sound";
+import { usualClip, type Clip, type Part } from "./clip";
 import type { Soundtrack } from "./song";
 import { SpotifyTape, songAddress } from "./spotify";
 import { RESTING, TAKES, armAngle, reachOf, swung, type Arm } from "./tonearm";
@@ -20,6 +21,9 @@ export interface MusicState extends SoundState {
   volume: number;
   /** How long it is, in seconds, and 0 where that is not known yet. */
   long: number;
+  /** How long the song is that there is a part to choose of, and which part, for one that Spotify plays. */
+  whole: number;
+  part: Part | null;
 }
 
 export class MusicSound extends Sound<MusicState> {
@@ -33,7 +37,7 @@ export class MusicSound extends Sound<MusicState> {
   /** `like` is the player this one takes the place of, whose switch, volume and arm it keeps. */
   constructor(src: string | (() => string), protected length: number, like?: MusicSound) {
     const { on, muted, volume } = like?.now() ?? { on: true, muted: false, volume: 0.9 };
-    super(src, { ...QUIET, on, muted, volume, long: length }, "song");
+    super(src, { ...QUIET, on, muted, volume, long: length, whole: 0, part: null }, "song");
     if (!like) return;
     this.still = like.still;
     this.send("rest", like.arm());
@@ -168,13 +172,29 @@ export class MusicSound extends Sound<MusicState> {
  * player says of itself. Two things differ. It never begins by itself, since
  * until somebody asks for it Spotify is not to be told that anybody is here.
  * And the first note does not wait for the needle: that is for Spotify to say.
+ *
+ * Which part of it is played can be changed while it is on, since the card would
+ * otherwise have to come again. `choosing` is for whoever has yet to choose one:
+ * as soon as it is known how much there is, they have the usual part of it.
  */
 export class SpotifySound extends MusicSound {
   private place: HTMLElement | null = null;
 
-  constructor(readonly song: string, like?: MusicSound) {
+  constructor(readonly song: string, part: Part | null = null, private choosing = false, like?: MusicSound) {
     super(songAddress(song), 0, like);
+    this.state = { ...this.state, part, whole: part?.of ?? 0 };
   }
+
+  /** Another part of it. What was playing was of a part that is not chosen any more. */
+  cut = (clip: Clip) => {
+    const { whole, part, at } = this.state;
+    if (!whole || (part && part.start === clip.start && part.length === clip.length)) return;
+    this.hush();
+    const next = { ...clip, of: whole };
+    (this.audio as SpotifyTape | null)?.cut(next, true);
+    this.length = this.audio ? next.length : 0;
+    this.say({ part: next, long: this.length, seconds: 0, at: at === "trouble" || at === "blocked" ? at : this.audio ? "paused" : "idle" });
+  };
 
   /** Where the card is to be seen, for as long as that is there. */
   seat = (place: HTMLElement) => {
@@ -190,10 +210,13 @@ export class SpotifySound extends MusicSound {
   }
 
   protected tape() {
-    const tape = new SpotifyTape(this.song, () => this.place);
+    const tape = new SpotifyTape(this.song, () => this.place, this.state.part);
     tape.addEventListener("playing", () => {
       if (tape !== this.audio) return;
-      if (tape.length !== this.length) this.say({ long: (this.length = tape.length), at: this.state.at });
+      const { full } = tape;
+      let { part } = this.state;
+      if (this.choosing && (!part || Math.abs(part.of - full) > 1.5)) tape.cut((part = { ...usualClip(full), of: full }), false);
+      if (tape.length !== this.length || part !== this.state.part || full !== this.state.whole) this.say({ long: (this.length = tape.length), whole: full, part, at: this.state.at });
       if (this.going) return;
       // Pressed on the card itself: then it is what is speaking, and it is on.
       takeFloor(this);
@@ -230,8 +253,8 @@ export class SpotifySound extends MusicSound {
 }
 
 /** The right player for a song, whoever it is that plays it. */
-export const soundOf = ({ src, seconds, spotify }: Pick<Soundtrack, "src" | "seconds" | "spotify">): MusicSound =>
-  spotify ? new SpotifySound(spotify) : new MusicSound(src, seconds);
+export const soundOf = ({ src, seconds, spotify, part }: Pick<Soundtrack, "src" | "seconds" | "spotify" | "part">): MusicSound =>
+  spotify ? new SpotifySound(spotify, part) : new MusicSound(src, seconds);
 
 /** An iPhone's volume belongs to its buttons, and a page's slider does nothing. */
 let settable: boolean | undefined;

@@ -393,10 +393,16 @@
    As Spotify makes it, eighty pixels high, and nothing of ours on it. */
 
 .spot-seat { position: relative; z-index: 3; min-height: 80px; border-radius: 0.8rem; }
-/* Over the record on a phone, so that it is in sight without going down to it, and beside it elsewhere. */
+/* Over the record on a phone, so that it is in sight without going down to it, and beside it elsewhere. It stays at
+   the top while the rest goes by under it: it reaches as far down as they do, since it can stay no further than that. */
+.songs-sheet:has(.spot-seat) { scroll-padding-top: 7rem; }
+.songs-player:has(> .spot-seat) { grid-template-rows: auto 80px auto auto; }
+.songs-player > .spot-seat { position: sticky; top: 0.6rem; grid-area: 2 / 1 / span 3; align-self: start; box-shadow: 0 0.5rem 1rem -0.4rem rgb(122 82 62 / 0.4); }
+.songs-player:has(> .spot-seat) .tt { grid-area: 3 / 1; }
+.songs-player:has(> .spot-seat) .songs-cut { grid-area: 4 / 1; }
 @media (min-width: 48rem) {
-  .songs-player:has(> .spot-seat) { grid-template-rows: auto auto 1fr; }
-  .songs-player > .spot-seat { grid-area: 2 / 2; }
+  .songs-player:has(> .spot-seat) { grid-template-rows: auto 80px 1fr; }
+  .songs-player > .spot-seat { grid-area: 2 / 2 / span 2; }
   .songs-player:has(> .spot-seat) .tt { grid-area: 2 / 1 / span 2; }
   .songs-player:has(> .spot-seat) .songs-cut { grid-area: 3 / 2; }
 }

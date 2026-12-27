@@ -8,7 +8,7 @@ import { createHash } from "node:crypto";
 import { readFileSync, readdirSync } from "node:fs";
 import { SONGS, openBucket } from "./bucket.mjs";
 import { CATALOGUE, MOODS, matches, partOf, providersOf, termsOf } from "@/lib/music/catalogue";
-import { CLIP, exactly, heightsOf, isHeights, moved, readClip, readHeights, usualClip } from "@/lib/music/clip";
+import { CLIP, exactly, heightsOf, isAll, isHeights, moved, readClip, readPart, readHeights, usualClip } from "@/lib/music/clip";
 import { m4aOf, wavOf } from "@/lib/music/make";
 import { BEFORE, MUSIC } from "@/lib/music/song";
 import { AT_REST, DECK, RESTING, TAKES, armAngle, needleAt, reachOf, swung } from "@/lib/music/tonearm";
@@ -146,6 +146,14 @@ test("a part is a minute at the most, thirty seconds to begin with, as short as 
   assert.deepEqual(moved(from, "all", 60.04, 240), { start: 60, length: 25 });
   assert.deepEqual(moved(from, "all", -5, 240), { start: 0, length: 25 });
   assert.deepEqual(moved(from, "all", 999, 240), { start: 215, length: 25 });
+  // Spotify begins at whole seconds.
+  assert.deepEqual(moved(from, "all", 60.6, 240, 1), { start: 61, length: 25 });
+  assert.deepEqual(moved({ start: 0, length: 12.5 }, "all", 99, 28.2, 1), { start: 15, length: 12.5 }, "and not so late that it runs out");
+  assert.deepEqual(moved({ start: 3, length: 9.5 }, "start", 99, 28.2, 1), { start: 12, length: 0.5 });
+  assert.deepEqual(moved({ start: 30, length: 45.5 }, "start", 0, 240, 1), { start: 16, length: 59.5 }, "sixty at the most");
+  assert.deepEqual(readPart(5, 10, 28.233), { start: 5, length: 10, of: 28.233 });
+  for (const [start, length, of] of [[5, 10, 0], [5, 10, 14], [0, 60.1, 200], [-1, 5, 28], [0, 5, NaN], [0, 5, "28"], [0, 5, 1e9], [undefined, 5, 28]]) assert.equal(readPart(start, length, of), null, `${start} ${length} ${of}`);
+  assert.deepEqual([isAll({ ...usualClip(28.233), of: 28.233 }), isAll({ start: 0, length: 28, of: 28.233 }), isAll({ start: 0, length: 30, of: 200 })], [true, false, false]);
   assert.deepEqual(moved(from, "start", 0, 240), { start: 65, length: 60 }, "sixty at the most");
   assert.deepEqual(moved(from, "start", 124, 240), { start: 124, length: 1 }, "one second is a part");
   assert.deepEqual(moved(from, "start", 200, 240), { start: 124.9, length: 0.1 }, "and nothing is not");
@@ -408,13 +416,17 @@ test("a song and which part of it are kept with the gift, by name alone", async 
 
 test("a song that Spotify plays is kept as its name there, with nothing of it here", async () => {
   const { token } = await send({ music: { track: "khat", provider: "spotify" } });
-  assert.deepEqual(recordOf(token).music, { kind: "spotify", id: "khat", track: "3gixnmepHSsyAuho34rprN" });
+  assert.deepEqual(recordOf(token).music, { kind: "spotify", id: "khat", track: "3gixnmepHSsyAuho34rprN", part: null });
   assert.deepEqual([bucket.keys("music/"), bucket.keys("capsule/")], [[], []]);
   assert.equal((await music(token)).status, 404);
   // Which of Spotify's songs it is, is not for the page to say.
   const { token: other } = await send({ music: { track: "khat", provider: "spotify", spotify: "0000000000000000000000", start: 5, length: 10 } });
   assert.deepEqual(recordOf(other).music, recordOf(token).music);
   await refused({ music: { track: "tum-hi-ho", provider: "spotify" } }, 400, /not one we know/);
+  // Which part of it, and of how much, or all there is.
+  const { token: some } = await send({ music: { track: "khat", provider: "spotify", part: { start: 5, length: 10.5, of: 21.333, id: "x" } } });
+  assert.deepEqual(recordOf(some).music, { kind: "spotify", id: "khat", track: "3gixnmepHSsyAuho34rprN", part: { start: 5, length: 10.5, of: 21.333 } });
+  for (const part of [null, "5", {}, { start: 5, length: 61, of: 200 }, { start: 15, length: 10, of: 21 }, { start: 5, length: 10 }]) await refused({ music: { track: "khat", provider: "spotify", part } }, 400, /up to 60 seconds/);
   for (const provider of ["youtube", "", null, 7, "__proto__"]) await refused({ music: { track: "khat", provider, start: 0, length: 25 } }, 400, /played from/);
   // One that has been spoiled is no song, and the rest of the gift is as it was.
   const { readGift } = await import("@/lib/gift/store");

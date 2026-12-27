@@ -6,6 +6,11 @@
 export const CLIP = { least: 0.1, usual: 30, most: 60 } as const;
 
 export interface Clip { start: number; length: number }
+/**
+ * A part of a song that Spotify plays, and how long the song was where it was chosen. Somebody not signed in to
+ * Spotify has a preview of it and somebody who is may have all of it, and a place in the one is not a place in the other.
+ */
+export interface Part extends Clip { of: number }
 
 const tenth = (s: number) => Math.round(s * 10) / 10;
 /** Down, so that a part never reaches past the end of its song. A song opened again may have lost a sample or two. */
@@ -16,11 +21,16 @@ const between = (v: number, least: number, most: number) => Math.max(least, Math
 export const usualClip = (seconds: number): Clip => ({ start: 0, length: Math.min(CLIP.usual, whole(seconds)) });
 
 /** The part after one end of it, or all of it, has been taken to `to`. */
-export function moved({ start, length }: Clip, what: "start" | "end" | "all", to: number, seconds: number): Clip {
+export function moved({ start, length }: Clip, what: "start" | "end" | "all", to: number, seconds: number, grid = 0.1): Clip {
   const last = whole(seconds), end = start + length;
-  if (what === "all") return { start: tenth(between(to, 0, last - length)), length };
+  /** To the nearest place that it can begin at. */
+  const onGrid = (v: number, least: number, most: number) => {
+    const n = Math.round(between(v, least, most) / grid), slack = 0.001;
+    return tenth((n * grid > most + slack ? n - 1 : n * grid < least - slack ? n + 1 : n) * grid);
+  };
+  if (what === "all") return { start: onGrid(to, 0, last - length), length };
   if (what === "end") return { start, length: tenth(between(to, start + CLIP.least, Math.min(last, start + CLIP.most)) - start) };
-  const from = tenth(between(to, Math.max(0, end - CLIP.most), end - CLIP.least));
+  const from = onGrid(to, Math.max(0, end - CLIP.most), end - CLIP.least);
   return { start: from, length: tenth(end - from) };
 }
 
@@ -31,6 +41,15 @@ export function readClip(start: unknown, length: unknown, seconds: number): Clip
   const fits = clip.start >= 0 && clip.length >= CLIP.least && clip.length <= CLIP.most && clip.start + clip.length <= seconds + 0.05;
   return fits ? clip : null;
 }
+
+/** The same, of one that Spotify plays. */
+export function readPart(start: unknown, length: unknown, of: unknown): Part | null {
+  if (typeof of !== "number" || !(of > 0) || of > 3600) return null;
+  const clip = readClip(start, length, of);
+  return clip && { ...clip, of: Math.round(of * 1000) / 1000 };
+}
+/** Whether it is all there was to choose from, so that nothing has been chosen. */
+export const isAll = ({ start, length, of }: Part) => start === 0 && length >= whole(of) - 0.05;
 
 /** 1:12.5 */
 export const exactly = (s: number) => {

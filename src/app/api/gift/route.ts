@@ -19,7 +19,7 @@ import { VOICE, readPeaks, readSecret } from "@/lib/gift/extras";
 import { lookAgain, tomorrow } from "@/lib/gift/tidy";
 import { sanitiseGift } from "@/lib/gift/types";
 import { entryOf, termsOf } from "@/lib/music/catalogue";
-import { CLIP, readClip } from "@/lib/music/clip";
+import { CLIP, readClip, readPart } from "@/lib/music/clip";
 import { openTerms, placeOf } from "@/lib/music/library";
 import { MUSIC } from "@/lib/music/song";
 import { withoutTags } from "@/lib/music/tags";
@@ -236,7 +236,10 @@ async function readSong(raw: unknown, file: FormDataEntryValue | null, place: st
     if (said.provider === "spotify") {
       // What it is called there is ours to say. The page only says that it is Spotify's.
       if (!entry.spotify) return no("That song cannot be played here yet. Choose another.", 409);
-      return { music: { kind: "spotify" as const, id: entry.id, track: entry.spotify }, song: null };
+      const { start, length, of } = (said.part && typeof said.part === "object" ? said.part : {}) as Record<string, unknown>;
+      const part = readPart(start, length, of);
+      if (said.part !== undefined && !part) return no(`Choose a part of the song, up to ${CLIP.most} seconds long.`, 400);
+      return { music: { kind: "spotify" as const, id: entry.id, track: entry.spotify, part }, song: null };
     }
     if (said.provider !== undefined && said.provider !== "library") return no("That is not somewhere a song can be played from.", 400);
     const terms = termsOf(entry, await openTerms(place));

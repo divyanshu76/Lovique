@@ -15,7 +15,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { CATALOGUE, MOODS, matches, partOf, providersOf, termsOf, type Cover, type Entry, type Licensed, type Mood, type Provider } from "@/lib/music/catalogue";
-import { CLIP, usualClip, type Clip } from "@/lib/music/clip";
+import { CLIP, isAll, usualClip, type Clip, type Part } from "@/lib/music/clip";
 import { ACCEPT, FILE, SongError, openFile, type Opened } from "@/lib/music/device";
 import { MusicSound, SpotifySound } from "@/lib/music/player";
 import { PLAIN_COVER, type Song } from "@/lib/music/song";
@@ -32,7 +32,7 @@ interface Source {
   title: string;
   line: string;
   cover: Cover;
-  /** Nothing of these two is known of one that Spotify plays. */
+  /** Neither of these is known of one that Spotify plays, until it plays. Its part is with its sound. */
   seconds: number;
   heights: string | null;
   sync: boolean;
@@ -54,9 +54,9 @@ const sourceOf = (e: Entry, licensed: Licensed, by: Provider | undefined = provi
 };
 const fromDevice = (opened: Opened): Source => ({ ...opened, from: "device", id: opened.file.name, cover: PLAIN_COVER, sync: false, opened });
 
-function putOn(source: Source, clip: Clip, like?: MusicSound): OnPlayer {
+function putOn(source: Source, clip: Clip, like?: MusicSound, part?: Part | null): OnPlayer {
   const { opened, spotify } = source;
-  if (spotify) return { source, clip, sound: new SpotifySound(spotify, like), free: () => {} };
+  if (spotify) return { source, clip, sound: new SpotifySound(spotify, part, true, like), free: () => {} };
   let made = "";
   // Cut only when it is to be heard: the part may be dragged about a good deal first.
   const src = opened ? () => (made = URL.createObjectURL(opened.hear(clip))) : partOf(source.id, clip);
@@ -126,7 +126,7 @@ export function SongLibrary({ value, mine: was, adjust, onUse, onClose }: {
       setBusy(null);
       if (!source) return setTrouble("That song cannot be opened again just now. The gift still has it as it was.");
       setMine(first.current.was);
-      change(putOn(source, had.clip));
+      change(putOn(source, had.clip, undefined, had.track.part));
     });
     return () => {
       gone = true;
@@ -176,7 +176,8 @@ export function SongLibrary({ value, mine: was, adjust, onUse, onClose }: {
   /** Another part of the same song. Whatever was playing was a part that is not chosen any more. */
   const cut = (clip: Clip) => {
     const last = now.current;
-    if (last && (clip.start !== last.clip.start || clip.length !== last.clip.length)) change(putOn(last.source, clip, last.sound));
+    if (last?.sound instanceof SpotifySound) last.sound.cut(clip);
+    else if (last && (clip.start !== last.clip.start || clip.length !== last.clip.length)) change(putOn(last.source, clip, last.sound));
   };
 
   const ready = useMemo(() => CATALOGUE.filter((e) => providersOf(e, licensed).length), [licensed]);
@@ -218,7 +219,10 @@ export function SongLibrary({ value, mine: was, adjust, onUse, onClose }: {
     const { source, clip, sound } = player;
     const { id, title, line, cover, sync, opened, from, spotify } = source;
     sound.hush();
-    if (adjust && value && value.id === id && value.from === from && value.file === opened?.file && value.clip.start === clip.start && value.clip.length === clip.length && mine === was) return leave();
+    const { part: chosen } = sound.now(), had = value?.track.part;
+    // All of a preview is no choice: whoever can hear more of the song is not kept from it.
+    const part = chosen && !isAll(chosen) ? chosen : null;
+    if (adjust && value && value.id === id && value.from === from && value.file === opened?.file && value.clip.start === clip.start && value.clip.length === clip.length && part?.start === had?.start && part?.length === had?.length && part?.of === had?.of && mine === was) return leave();
     let blob: Blob | undefined;
     if (opened) {
       setBusy("keeping");
@@ -234,7 +238,7 @@ export function SongLibrary({ value, mine: was, adjust, onUse, onClose }: {
     settled.current = true;
     change(null);
     const src = blob ? URL.createObjectURL(blob) : spotify ? songAddress(spotify) : partOf(id, clip);
-    onUse({ from, id, clip, sync, blob, file: opened?.file, track: { title, line, src, seconds: clip.length, cover, spotify } }, mine);
+    onUse({ from, id, clip, sync, blob, file: opened?.file, track: { title, line, src, seconds: clip.length, cover, spotify, part } }, mine);
     shut();
   };
 
@@ -316,7 +320,7 @@ export function SongLibrary({ value, mine: was, adjust, onUse, onClose }: {
               <h3 id="songs-ready" className="songs-shelf">Ready to play</h3>
               {playable.some((e) => sourceOf(e, licensed)?.spotify) ? (
                 <>
-                  <p className="songs-note">Played by Spotify: a preview of up to half a minute for everybody. Whoever is signed in to Spotify may hear the whole song.</p>
+                  <p className="songs-note">Played by Spotify: a preview of up to half a minute for everybody, and you choose which part of it. Whoever is signed in to Spotify may have the whole song.</p>
                   <SpotifyTerms doing="By playing one" />
                 </>
               ) : null}
@@ -362,9 +366,7 @@ export function SongLibrary({ value, mine: was, adjust, onUse, onClose }: {
                     <Button variant="quiet" onClick={() => cut(usualClip(player.source.seconds))}>Reset</Button>
                   </div>
                 </>
-              ) : (
-                <p className="spot-about">Spotify chooses which part its preview plays. To choose up to {CLIP.most} seconds yourself, use a copy of your own that you may share.</p>
-              )}
+              ) : theirs ? <SpotifyPart key={player.source.id} sound={theirs} onOwn={() => picker.current?.click()} /> : null}
               {player.source.where ? <p className="songs-note">This song can only be played in {countries(player.source.where)}. Opened anywhere else, your gift will have no music.</p> : null}
               {opened ? (
                 <label className="wrap-check">
@@ -382,6 +384,33 @@ export function SongLibrary({ value, mine: was, adjust, onUse, onClose }: {
         ) : null}
       </div>
     </dialog>
+  );
+}
+
+/** Less than this is a preview. */
+const PREVIEW = 31;
+
+/** Which part of one that Spotify plays. How much there is to choose from is known once it has begun. */
+function SpotifyPart({ sound, onOwn }: { sound: SpotifySound; onOwn: () => void }) {
+  const { whole, part } = useMusic(sound);
+  if (!whole || !part) return <p className="spot-about">Play it, and you can choose which part of it goes in your gift.</p>;
+  const some = whole < PREVIEW;
+  return (
+    <>
+      <ClipEditor seconds={whole} heights={null} clip={part} sound={sound} onChange={sound.cut} grid={1} all={some ? "Spotify\u2019s preview" : "The whole song"} />
+      <div className="clip-acts">
+        <PreviewButton sound={sound} />
+        <Button variant="quiet" onClick={() => sound.cut(usualClip(whole))}>Reset</Button>
+      </div>
+      {some ? (
+        <p className="spot-about">
+          Spotify gives {Math.floor(whole)} seconds of this song to anybody who is not signed in, so that is what there is to choose from. For up to {CLIP.most} seconds from anywhere in it,{" "}
+          <button type="button" className="link" onClick={onOwn}>use your own copy</button>, which everybody can hear, or <a className="link" href="https://open.spotify.com/" target="_blank" rel="noopener">sign in to Spotify</a> and open the song here again.
+        </p>
+      ) : (
+        <p className="spot-about">Your part is heard by whoever is signed in to Spotify too. Anybody else hears the preview that Spotify chose.</p>
+      )}
+    </>
   );
 }
 

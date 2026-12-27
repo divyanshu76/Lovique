@@ -46,11 +46,11 @@ async function atShelf(shape, more, how) {
 const card = (page, title) => page.locator(".song", { hasText: title }).locator(".song-card");
 
 let n = 0;
-async function send({ voice, capsule, passcode } = {}) {
+async function send({ voice, capsule, passcode, part } = {}) {
   const body = new FormData();
   body.set("photo", new Blob([photo.buffer]), "photo.png");
   body.set("gift", JSON.stringify({ recipient: "Mira", sender: "Dev", letterMessage: "You are the best part." }));
-  body.set("music", JSON.stringify({ track: "khat", provider: "spotify" }));
+  body.set("music", JSON.stringify({ track: "khat", provider: "spotify", part }));
   if (voice) body.set("voice", new Blob([sound("whole.mp4")]), "voice");
   if (capsule) body.set("capsule", JSON.stringify(capsule));
   if (passcode) body.set("passcode", passcode);
@@ -89,7 +89,7 @@ test("nothing is asked of Spotify until a song is, and then the record does what
   assert.equal(two.arm, "down");
   assert.equal(await page.locator(".tt-time").last().textContent(), "0:12", "as long as Spotify says");
   assert.equal(await page.getByRole("slider", { name: "Volume" }).count(), 0, "and as loud as Spotify has it");
-  assert.equal(await page.locator(".clip").count(), 0);
+  assert.equal(await page.locator(".clip").count(), 1, "and there is a part to choose");
   keep("spotify-dialog", await page.screenshot());
 
   await by(page, "button", "Pause").click();
@@ -152,7 +152,6 @@ test("it is chosen, sent by name, and tried out before that with the way back in
   await at(page, "playing");
   await by(page, "button", "Use This Song").click();
   await page.getByText("Navjot Ahuja · on Spotify").waitFor();
-  assert.equal(await by(page, "button", "Change the part").count(), 0);
   const back = by(page, "button", "Back to wrapping");
   await by(page, "button", "Open it yourself").click();
   await toLetter(page);
@@ -168,8 +167,93 @@ test("it is chosen, sent by name, and tried out before that with the way back in
   const sent = page.waitForResponse((r) => r.url().endsWith("/api/gift") && r.request().method() === "POST");
   await by(page, "button", "Send the picture and make a link").click();
   const { token } = await (await sent).json();
-  assert.deepEqual(JSON.parse(site.bucket.kept.get(`g/${token}.json`).bytes).music, { kind: "spotify", id: "khat", track: KHAT });
+  assert.deepEqual(JSON.parse(site.bucket.kept.get(`g/${token}.json`).bytes).music, { kind: "spotify", id: "khat", track: KHAT, part: null });
   assert.deepEqual(site.bucket.refused, []);
+});
+
+test("a part of it is chosen, and that is what is heard before it is sent and after", async () => {
+  const { page, wrong } = await atShelf(DESKTOP);
+  await card(page, "Khat").click();
+  await at(page, "playing");
+  const says = () => page.locator(".clip-says dd").allTextContents(), told = async () => (await cards(page)).at(-1).calls;
+  assert.deepEqual(await says(), ["0:00.0", "12.0 s", "0:12.0"], "all of it to begin with");
+  const from = by(page, "slider", "Where it begins"), to = by(page, "slider", "Where it ends");
+  await from.focus();
+  for (let i = 0; i < 4; i++) await page.keyboard.press("ArrowRight");
+  await at(page, "paused");
+  await to.focus();
+  for (let i = 0; i < 11; i++) await page.keyboard.press("ArrowLeft");
+  assert.deepEqual(await says(), ["0:04.0", "2.5 s", "0:06.5"]);
+  assert.equal((await cards(page)).length, 1, "the card stays where it is");
+  await by(page, "button", "Play Preview").click();
+  await at(page, "playing");
+  assert.deepEqual((await told()).slice(-2), ["seek 4", "resume"]);
+  assert.equal(await page.locator(".tt-time").last().textContent(), "0:02.5");
+  const began = Date.now();
+  await at(page, "ended");
+  const lasted = Date.now() - began, stopped = await page.evaluate(() => [window.__spot.made[0].on, window.__spot.made[0].at / 1000]);
+  assert.ok(lasted > 1500 && lasted < 3300, `it stops by itself, after ${lasted}`);
+  assert.ok(!stopped[0] && Math.abs(stopped[1] - 6.5) < 0.4, `where it was told to: ${stopped}`);
+  // Again from the same place.
+  await by(page, "button", "Play Preview").click();
+  await at(page, "playing");
+  assert.deepEqual((await told()).slice(-2), ["play", "seek 4"]);
+  keep("spotify-part", await page.screenshot());
+  assert.equal(await uncovered(page), "");
+  await by(page, "button", "Use This Song").click();
+  await page.getByText("Navjot Ahuja · 0:04.0 to 0:06.5 · on Spotify").waitFor();
+  // It is there to be changed, before anything is asked of Spotify again.
+  await by(page, "button", "Change the part").click();
+  await page.locator(".clip-says").waitFor();
+  assert.deepEqual([await says(), await page.locator(".spot-seat iframe").count()], [["0:04.0", "2.5 s", "0:06.5"], 0]);
+  await page.locator(".how-x:visible").click();
+  const sent = page.waitForResponse((r) => r.url().endsWith("/api/gift") && r.request().method() === "POST");
+  await by(page, "button", "Send the picture and make a link").click();
+  const { token } = await (await sent).json(), part = { start: 4, length: 2.5, of: 12 };
+  assert.deepEqual(JSON.parse(site.bucket.kept.get(`g/${token}.json`).bytes).music, { kind: "spotify", id: "khat", track: KHAT, part });
+
+  const her = await given({ link: `${site.base}/gift/${token}` });
+  await toLetter(her.page);
+  await by(her.page, "button", "Tap to Play").click();
+  await shows(her.page, "playing");
+  assert.deepEqual((await cards(her.page))[0].calls, ["play", "seek 4"]);
+  await shows(her.page, "ended");
+  const end = await her.page.evaluate(() => window.__spot.made[0].at / 1000);
+  assert.ok(Math.abs(end - 6.5) < 0.4, `stopped at ${end}`);
+  // Pressed on the card, it begins at the beginning of the song, and is taken to the part.
+  await her.page.waitForTimeout(1000);
+  await her.page.evaluate(() => { window.__spot.made[0].at = 0; window.__spot.made[0].press(); });
+  await shows(her.page, "playing");
+  await her.page.waitForFunction(() => window.__spot.made[0].calls.filter((c) => c.join(" ") === "seek 4").length === 2);
+  assert.deepEqual([wrong, her.wrong], [[], []]);
+});
+
+test("of the whole song it is up to a minute from anywhere, and whoever has only a preview hears that", async () => {
+  const { page } = await atShelf(PHONE, {}, { long: 200 });
+  await card(page, "Khat").click();
+  await at(page, "playing");
+  const says = () => page.locator(".clip-says dd").allTextContents();
+  assert.deepEqual(await says(), ["0:00.0", "30.0 s", "0:30.0"]);
+  await by(page, "slider", "Where it ends").focus();
+  await page.keyboard.press("End");
+  await by(page, "slider", "Go to anywhere in the song").fill("95");
+  assert.deepEqual(await says(), ["1:35.0", "60.0 s", "2:35.0"]);
+  await by(page, "button", "Play Preview").click();
+  await at(page, "playing");
+  assert.deepEqual((await cards(page))[0].calls.slice(-2), ["seek 95", "resume"]);
+  assert.equal(await uncovered(page), "");
+  assert.equal(await overflow(page), 0);
+  keep("spotify-part-phone", await page.screenshot());
+  const gift = await send({ part: { start: 95, length: 60, of: 200 } });
+  const [has, not] = [await given(gift, DESKTOP, { long: 200.4 }), await given(gift, PHONE, { long: 12 })];
+  for (const { page: p } of [has, not]) {
+    await toLetter(p);
+    await by(p, "button", "Tap to Play").click();
+    await shows(p, "playing");
+  }
+  assert.deepEqual([(await cards(has.page))[0].calls, (await cards(not.page))[0].calls], [["play", "seek 95"], ["play", "seek 95", "seek 0"]]);
+  await shows(not.page, "ended");
+  assert.equal((await cards(has.page))[0].on, true);
 });
 
 test("whoever is given it is asked first, sees Spotify's card for as long as it plays, and Spotify is not told of the gift", async () => {
