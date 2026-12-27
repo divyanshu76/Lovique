@@ -470,6 +470,9 @@
   /* Once the envelope is out of its way. */
   animation: player-in 0.6s 0.3s var(--ease) both;
 }
+@media (prefers-reduced-motion: reduce) {
+  .gift-player { animation: none; }
+}
 @keyframes player-in { from { opacity: 0; translate: 0 -14px; } }
 .gift-player .tt { width: 100%; padding: 0; border-radius: 0; background: none; box-shadow: none; }
 .gift-player .spot-seat { min-width: 0; }

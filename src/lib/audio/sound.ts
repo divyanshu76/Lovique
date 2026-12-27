@@ -199,6 +199,8 @@ export class Sound<S extends SoundState = SoundState> implements Speaker {
     this.uncue();
     leaveFloor(this);
     this.put({ at: "trouble", trouble: `The ${this.noun} could not be played.` });
+    // One whose road was cut still thinks that it is playing, and may have some left to play.
+    audio?.pause();
     if (name === "NotAllowedError") return this.put({ at: "trouble", trouble: "Your browser stopped it. Press play once more." });
     const status = await fetch(this.from, { headers: { range: "bytes=0-1" }, cache: "no-store" }).then((r) => r.status, () => 0);
     if (audio !== this.audio) return; // they have already tried again
