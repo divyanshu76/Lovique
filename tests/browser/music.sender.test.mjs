@@ -80,7 +80,7 @@ test("all eleven are on the shelf, can be heard, and are found, and nothing is a
   await page.locator('.song[data-can="true"]').last().waitFor();
   assert.equal(await page.locator('.song[data-can="true"]').getByText("Preview").count(), 11);
   assert.equal(await page.getByText("Use your own copy").count(), 0);
-  await page.getByText("Played by Spotify: a preview of up to half a minute for everybody.").waitFor();
+  await page.getByText("Played by Spotify: a preview of up to half a minute for everybody, and you choose which part of it.").waitFor();
   assert.deepEqual(await page.locator(".songs .spot-terms a").evaluateAll((a) => a.map((x) => new URL(x.href).host)), ["www.spotify.com", "www.spotify.com", new URL(site.base).host]);
   await by(page, "heading", "Choose from device").waitFor();
   // Each has a picture, and no two are the same.
