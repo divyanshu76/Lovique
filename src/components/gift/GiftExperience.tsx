@@ -35,8 +35,8 @@ import { shown, type GiftConfig } from "@/lib/gift/types";
 import { VoiceSound } from "@/lib/voice/player";
 import { soundOf } from "@/lib/music/player";
 import type { Soundtrack } from "@/lib/music/song";
-import { GiftMusic } from "@/components/music/GiftMusic";
-import { Turntable } from "@/components/music/Turntable";
+import { GiftPlayer } from "@/components/music/GiftPlayer";
+import { SpotifyTerms } from "@/components/music/SpotifyCard";
 import { PETAL } from "@/lib/reveal/coat";
 import { TIMING } from "@/lib/typography-engine/timeline";
 
@@ -211,10 +211,13 @@ export function GiftExperience({
     return () => ctx.revert();
   }, [run]);
 
+  /** Where the envelope lay when it was touched. The record player comes, and it makes room. */
+  const lay = useRef<DOMRect | null>(null);
   const open = useCallback(() => {
     // Inside the press itself, which is what most browsers want to have seen.
     // Pressing it a second time asks for nothing, since it only ever begins once.
     tune?.begin();
+    lay.current = root.current?.querySelector(".env")?.getBoundingClientRect() ?? null;
     setRun((n) => (n === 0 ? 1 : n));
     setPhase((p) => (p === "sealed" ? "opening" : p));
   }, [tune]);
@@ -266,8 +269,11 @@ export function GiftExperience({
       const u = $("[data-seal]").offsetWidth / 100;
       // How far down it has to come for the open flap to clear the top.
       const env = $(".env");
-      const headroom = env.getBoundingClientRect().top + window.scrollY - top;
+      const lies = env.getBoundingClientRect();
+      const headroom = lies.top - $("[data-envelope]").getBoundingClientRect().top;
       const room = Math.max(26, env.offsetHeight * 0.69 + 18 - headroom);
+
+      if (lay.current) tl.from("[data-envelope]", { x: lay.current.left - lies.left, y: lay.current.top - lies.top, duration: 0.6, ease: "power2.out" }, 0);
 
       // 1 — closer. The hand is already reaching for it.
       tl.to("[data-env-body], [data-env-ground]", { scale: 1.07, y: 26, duration: 1.15, ease: "power2.inOut" }, 0)
@@ -449,13 +455,14 @@ export function GiftExperience({
 
   return (
     <div ref={root} className="gift" data-phase={phase} data-secret={secret !== null} data-music={tune !== null}>
-      {tune && music && phase !== "sealed" ? <GiftMusic sound={tune} track={music} asks={phase !== "portrait"} /> : null}
+      {tune && music && phase !== "sealed" ? <GiftPlayer sound={tune} track={music} /> : null}
       <div className="gift-stage" data-envelope>
         <Envelope gift={gift} interactive={run === 0} onOpen={open} />
         <div data-on="open">
           <Button variant="primary" onClick={open} className="gift-open" disabled={run > 0}>
             Tap to open your letter
           </Button>
+          {spotify ? <SpotifyTerms doing="It opens with a song, played by Spotify. By opening it" /> : null}
         </div>
       </div>
 
@@ -526,7 +533,6 @@ export function GiftExperience({
           </div>
           <p className="gift-sign">{shown(gift, "sender")}</p>
           {listen}
-          {tune && music ? <Turntable sound={tune} track={music} /> : null}
           {phase === "portrait" ? (
             <div className="gift-acts">
               {!portrait ? null : state.still ? (

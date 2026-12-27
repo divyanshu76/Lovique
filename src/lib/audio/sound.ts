@@ -131,13 +131,17 @@ export class Sound<S extends SoundState = SoundState> implements Speaker {
     // Held back, but asked for inside the press itself, which is the only time
     // Safari listens. It also sets the sound on its way in the meantime.
     if (!this.asked) {
-      audio.play().catch(() => {});
+      audio.play().catch((err: Error) => {
+        if (!unasked || err.name !== "NotAllowedError" || audio !== this.audio) return;
+        this.uncue();
+        this.refused();
+      });
       audio.pause();
       this.asked = true;
     }
     this.cue = window.setTimeout(() => {
       this.cue = null;
-      if (audio === this.audio) this.start(audio, false);
+      if (audio === this.audio) this.start(audio, unasked);
     }, wait);
   }
 
@@ -149,11 +153,13 @@ export class Sound<S extends SoundState = SoundState> implements Speaker {
     audio.play().then(begun, (err: Error) => {
       // Pausing before it had begun is not something going wrong.
       if (err.name === "AbortError" || audio !== this.audio) return;
-      if (unasked && err.name === "NotAllowedError") {
-        leaveFloor(this);
-        this.put({ at: "blocked" });
-      } else void this.wrong(err.name);
+      if (unasked && err.name === "NotAllowedError") this.refused();
+      else void this.wrong(err.name);
     });
+  }
+  private refused() {
+    leaveFloor(this);
+    this.put({ at: "blocked" });
   }
 
   protected tape(): Tape {

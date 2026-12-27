@@ -126,6 +126,22 @@ export const crowded = (page) =>
     });
     return out;
   });
+/** What is wrong with where the record player is while a gift is open: it is one, in the page and not over it, whole and apart. */
+export const misplaced = (page) =>
+  page.evaluate(() => {
+    const out = [], player = document.querySelector(".gift-player");
+    if (document.querySelectorAll(".tt").length !== 1 || !player) return ["there is not one player"];
+    for (let e = player; e.parentElement; e = e.parentElement) if (/fixed|sticky/.test(getComputedStyle(e).position)) out.push(`${e.className} follows the screen`);
+    if ([...document.querySelectorAll("iframe")].some((f) => !player.contains(f))) out.push("there is a frame outside it");
+    const p = player.getBoundingClientRect();
+    if (p.left < 0 || p.right > innerWidth) out.push(`it is from ${p.left} to ${p.right}`);
+    for (const e of document.querySelectorAll("[data-letter-real], [data-letter-stage] .gift-on, .gift-voice, .stage-wrap, .gift-words, .gift-back")) {
+      const r = e.getBoundingClientRect();
+      if (!r.width || getComputedStyle(e).visibility === "hidden") continue;
+      if (r.left < p.right - 1 && r.right > p.left + 1 && r.top < p.bottom - 1 && r.bottom > p.top + 1) out.push(`it is on ${e.className}`);
+    }
+    return out;
+  });
 /** Three at a time: more than that and the pictures on them come late. */
 export async function byThrees(all, fn) {
   for (let i = 0; i < all.length; i += 3) await Promise.all(all.slice(i, i + 3).map((x) => fn(...x)));
@@ -144,8 +160,8 @@ export const deck = (page) =>
       arm: document.querySelector(".tt-arm").dataset.arm,
       fromMiddle: Math.hypot(nx - cx, ny - cy), radius: v.width / k / 2, round: v.width / v.height,
       turned: (Math.atan2(m.b, m.a) * 180) / Math.PI,
-      time: document.querySelector(".tt-time").textContent,
+      time: document.querySelector(".tt-time")?.textContent,
       // How much of it has gone, from 0 to 1.
-      part: document.querySelector(".tt-seek input").value / document.querySelector(".tt-seek input").max,
+      part: document.querySelector(".tt-seek input")?.value / document.querySelector(".tt-seek input")?.max,
     };
   });

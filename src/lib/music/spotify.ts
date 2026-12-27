@@ -18,7 +18,8 @@
  * preview, nor the other way about, so there it is as much as Spotify plays.
  *
  * The card is shown as it comes, and nothing is laid over it. Nothing is asked
- * of Spotify until somebody has asked for the song.
+ * of Spotify until somebody has asked for the song, or opened a letter that says
+ * it has one of theirs in it.
  */
 import type { Tape } from "@/lib/audio/sound";
 import type { Part } from "./clip";
@@ -201,10 +202,14 @@ export class SpotifyTape extends EventTarget implements Tape {
     const seat = document.createElement("div");
     place.replaceChildren(seat);
     const late = window.setTimeout(() => this.fail(SILENT), ANSWERS);
+    // Spotify marks its frame to be fetched only once it is near the screen. Then a song that was asked for would
+    // wait for somebody to scroll, and begin as they did. So it is fetched now, wherever on the page it is.
+    const now = () => place.querySelectorAll("iframe").forEach((f) => { f.loading = "eager"; });
     answer().then((it) => {
       if (this.gone) return window.clearTimeout(late);
       it.createController(seat, { uri: `spotify:track:${this.track}`, width: "100%", height: TALL }, (player) => {
         if (this.gone) return player.destroy();
+        now();
         player.addListener("ready", () => {
           window.clearTimeout(late);
           if (this.gone || this.player) return;
@@ -215,6 +220,7 @@ export class SpotifyTape extends EventTarget implements Tape {
         });
         player.addListener("playback_update", (e) => e?.data && this.hear(e.data as Update));
       });
+      now();
     }, () => { window.clearTimeout(late); this.fail(SILENT); });
   }
 

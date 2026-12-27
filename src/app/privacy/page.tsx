@@ -32,7 +32,7 @@ export default function Page() {
 
         <h2>Songs played by Spotify</h2>
         <p>
-          The songs in our list are played by Spotify, on Spotify&rsquo;s own card. Nothing is loaded from Spotify until somebody presses play on one.
+          The songs in our list are played by Spotify, on Spotify&rsquo;s own card. Nothing is loaded from Spotify until somebody presses play on one, or opens a letter that says it opens with one.
           From then on Spotify receives what a browser always sends, such as the internet address and the kind of device, and that the card is on this site.
           Spotify, and others it works with, may place and read cookies and similar things on the device to learn how it is used. You can block or delete cookies in your browser&rsquo;s settings, and the rest of the gift works without the song.
           We do not send Spotify the gift, its link or anybody&rsquo;s name, and we are not told who listened.

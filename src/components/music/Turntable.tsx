@@ -21,12 +21,14 @@ const SAYS: Record<MusicState["at"], string> = {
   idle: "Ready", loading: "Starting the song", playing: "Playing", paused: "Paused", ended: "Finished", trouble: "", blocked: "Waiting for you to press play",
 };
 
-export function Turntable({ sound, track, onPrev, onNext }: {
+export function Turntable({ sound, track, onPrev, onNext, ask = null }: {
   sound: MusicSound;
   track: Omit<Soundtrack, "src" | "seconds">;
   /** Where there is another to go to. */
   onPrev?: () => void;
   onNext?: () => void;
+  /** In the place of the keys, where there is one thing to be asked first. */
+  ask?: ReactNode;
 }) {
   const state = useMusic(sound);
   const { at, seconds, trouble, on, muted, volume, long } = state;
@@ -50,6 +52,7 @@ export function Turntable({ sound, track, onPrev, onNext }: {
           <p className="tt-line">{track.line}</p>
         </div>
 
+        {ask ?? <>
         <div className="tt-seek">
           <span className="tt-time">{clock(seconds)}</span>
           <input
@@ -103,6 +106,7 @@ export function Turntable({ sound, track, onPrev, onNext }: {
             ) : null}
           </span>}
         </div>
+        </>}
         <p className="tt-says" role="status">{trouble ?? <span className="sr-only">{on ? SAYS[at] : "The music is off"}</span>}</p>
       </div>
     </div>

@@ -1,6 +1,6 @@
 /* ==========================================================================
-   The song: a shelf to choose from, a player to hear it on, and a small record
-   in the corner while the gift is opened.
+   The song: a shelf to choose from, a player to hear it on, and the same player
+   beside the letter and the portrait while the gift is opened.
 
    The player is a cream clay body like everything else here. The record is the
    one dark, hard thing on it, on purpose: it is the only object on the page
@@ -413,7 +413,7 @@
 .spot-terms { margin-top: 0.1rem; font-size: 0.8rem; line-height: 1.5; color: var(--ink-2); }
 .spot-terms a { color: inherit; text-decoration: underline; text-underline-offset: 0.2em; }
 .spot-terms a:hover { color: var(--ink); }
-.melody .spot-terms { grid-column: 1 / -1; margin: 0; font: 400 0.78rem / 1.45 var(--font-body); text-wrap: pretty; }
+.gift-stage .spot-terms { max-width: 23rem; margin: 1rem auto 0; text-align: center; text-wrap: balance; }
 
 .ways { display: flex; flex-wrap: wrap; gap: 0.5rem; }
 .ways button {
@@ -431,99 +431,109 @@
 }
 .ways button[aria-pressed="true"] { color: #6d392f; background: #f3c9ba; --clay-shade: 184 100 80; box-shadow: var(--clay-press); cursor: default; }
 
-.spot-dock { width: min(100%, 23rem); padding: 0.55rem; border-radius: 1.4rem; background: linear-gradient(158deg, #fffaf3, #f8dfca); --clay-shade: 188 138 108; box-shadow: var(--clay-lift); }
-.spot-bar { display: grid; grid-template-columns: 2.75rem minmax(0, 1fr) auto auto; gap: 0.5rem; align-items: center; padding: 0 0.2rem 0.5rem; }
-.spot-disc { border-radius: 50%; box-shadow: 1px 2px 4px rgb(48 36 28 / 0.45); }
-.spot-name { min-width: 0; font-size: 0.8rem; line-height: 1.35; color: var(--ink-2); }
-.spot-name span { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.spot-name span:first-child { font: 600 0.98rem / 1.25 var(--font-brand); color: var(--ink); }
-.spot-x span { font-size: 1.35rem; line-height: 1; }
-.spot-says { padding: 0.45rem 0.3rem 0.1rem; font-size: 0.82rem; line-height: 1.45; color: #8c3f32; }
-.gift-music[data-spot="true"] { left: max(0.9rem, env(safe-area-inset-left)); display: grid; justify-items: end; pointer-events: none; }
-.gift-music[data-spot="true"] > * { pointer-events: auto; }
-/* What is under it can always be brought out from under it. */
-@media (max-width: 112rem) {
-  .gift:has(.spot-dock) { padding-top: 10.6rem; }
-}
-@media (max-width: 78rem) {
-  .gift-music[data-spot="true"] { justify-items: center; }
-}
-
 /* --- on the wrapping table -------------------------------------------------------- */
 
 .song-choice { display: grid; gap: 0.9rem; }
 .song-choice:focus { outline: none; }
 .on-label { display: grid; grid-template-columns: 3.7rem minmax(0, 1fr); gap: 0.9rem; align-items: center; width: 100%; }
-.on-label-disc, .melody-disc { border-radius: 50%; box-shadow: 1px 2px 4px rgb(48 36 28 / 0.45), 3px 7px 12px -4px rgb(48 36 28 / 0.4); }
+.on-label-disc { border-radius: 50%; box-shadow: 1px 2px 4px rgb(48 36 28 / 0.45), 3px 7px 12px -4px rgb(48 36 28 / 0.4); }
 .wrap-preview > .on-label { padding: 0.65rem 0.8rem; border-radius: 1.5rem; background: var(--clay-surface-2); --clay-shade: 176 146 120; box-shadow: var(--clay-lift); }
 
 /* --- while the gift is opened ------------------------------------------------------ */
 
-.gift-music { position: fixed; z-index: 6; top: max(0.9rem, env(safe-area-inset-top)); right: max(0.9rem, env(safe-area-inset-right)); animation: melody-in 0.6s var(--ease) both; }
-/* Not while it has been come to by keyboard: what is held on to does not vanish. */
-.gift-music[data-aside="true"]:not(:has(:focus-visible)) .melody-mark { visibility: hidden; opacity: 0; scale: 0.8; }
-@keyframes melody-in { from { opacity: 0; translate: 0 -10px; } }
-.melody-mark {
+/* The player has a place of its own in the gift, and the envelope, the letter and
+   the portrait have the rest. In one column it is over them, and low, so that both
+   are in sight. In two it is beside them, whole. Nothing here follows the screen. */
+.gift:has(> .gift-player) {
+  --round: clamp(1rem, 4vw, 2.5rem);
+  grid-template: auto 1fr / minmax(0, 1fr);
+  gap: var(--round);
+  padding: var(--round) 1.25rem;
+}
+.gift:has(> .gift-player) > .gift-stage { grid-area: 2 / 1; min-height: calc(100svh - 14rem - 3 * var(--round)); padding: 0; }
+.gift:has(> .gift-player[data-spot="true"]) > .gift-stage { min-height: calc(100svh - 19.5rem - 3 * var(--round)); }
+.gift-player {
   position: relative;
-  display: block;
-  width: 3.6rem;
-  height: 3.6rem;
-  padding: 0;
-  border: 0;
-  border-radius: 50%;
-  background: none;
-  box-shadow: 0 0 0 0.24rem #fbe9d8, 0 0 0 0.3rem rgb(255 255 255 / 0.8), 3px 9px 16px -3px rgb(57 65 58 / 0.5);
-  -webkit-tap-highlight-color: transparent;
-  cursor: pointer;
-  transition: opacity 0.3s var(--ease), scale 0.3s var(--ease), visibility 0.3s;
-}
-.melody-badge {
-  position: absolute;
-  right: -0.35rem;
-  bottom: -0.35rem;
+  /* Over the stages, whose cells it shares in two columns. */
+  z-index: 3;
+  grid-area: 1 / 1;
   display: grid;
-  width: 1.55rem;
-  height: 1.55rem;
-  place-items: center;
-  border-radius: 50%;
-  color: #6d392f;
-  background: linear-gradient(152deg, #f9d6ca, var(--sakura));
-  box-shadow: inset 1px 1px 1.5px #fff, 1px 2px 4px rgb(57 65 58 / 0.4);
-}
-.melody-badge svg { width: 0.85rem; height: 0.85rem; }
-.gift-music:has(.melody) { left: max(0.9rem, env(safe-area-inset-left)); display: grid; justify-items: center; pointer-events: none; }
-.melody {
-  display: grid;
-  grid-template-columns: 3.7rem minmax(0, 1fr);
-  gap: 0.35rem 0.95rem;
-  align-items: center;
-  width: min(100%, 25rem);
-  padding: 0.85rem 1rem;
-  border-radius: 1.7rem;
-  background: linear-gradient(158deg, #fffaf3, #fbe6d2);
+  gap: 0.6rem;
+  align-self: start;
+  justify-self: center;
+  width: min(100%, 32rem);
+  padding: 0.7rem;
+  border-radius: 1.8rem;
+  background: linear-gradient(158deg, #fffaf3, #fbe9d6 58%, #f5dcc5);
   --clay-shade: 188 138 108;
   box-shadow: var(--clay-lift);
-  pointer-events: auto;
+  /* Once the envelope is out of its way. */
+  animation: player-in 0.6s 0.3s var(--ease) both;
 }
-.melody-disc { grid-row: 1 / span 2; }
-.melody p { font: 600 1.05rem / 1.3 var(--font-brand); text-wrap: balance; }
-.melody-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 0.3rem 0.9rem; }
-.melody-acts .btn { min-height: 2.75rem; }
+@keyframes player-in { from { opacity: 0; translate: 0 -14px; } }
+.gift-player .tt { width: 100%; padding: 0; border-radius: 0; background: none; box-shadow: none; }
+.gift-player .spot-seat { min-width: 0; }
+.gift-player .tt-says:has(.sr-only) { position: absolute; }
+
+.melody { display: grid; gap: 0.5rem; justify-items: center; padding: 0.3rem 0 0.6rem; text-align: center; }
+.melody p { font: 600 1.05rem / 1.35 var(--font-brand); text-wrap: balance; }
+.melody-acts { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 0.3rem 0.9rem; }
+.melody-acts .btn { min-height: 3rem; }
 .melody-acts .link { min-height: 2.75rem; font-size: 0.88rem; }
+
+@media (max-width: 61.99rem) {
+  .gift-player .tt {
+    display: grid;
+    grid-template: "deck name name" auto "deck keys keys" 1fr "seek seek set" auto "says says says" auto / clamp(7.4rem, 40%, 12rem) minmax(0, 1fr) auto;
+    gap: 0.35rem 0.8rem;
+    align-items: center;
+  }
+  .gift-player .tt-front { display: contents; }
+  .gift-player .tt-deck { grid-area: deck; border-radius: 1.2rem; }
+  .gift-player .tt-name { grid-area: name; align-self: end; }
+  .gift-player .tt-title { font-size: 1.08rem; }
+  .gift-player .tt-line { font-size: 0.78rem; }
+  .gift-player .tt-seek { grid-area: seek; }
+  .gift-player .tt-keys { grid-area: keys; gap: clamp(0.1rem, 1.4vw, 0.6rem); }
+  .gift-player .tt-play { width: 3.4rem; height: 3.4rem; }
+  .gift-player .tt-set { grid-area: set; gap: 0.5rem; padding: 0; }
+  /* A phone has buttons for these. */
+  .gift-player .tt-volume, .gift-player .tt-power > span { display: none; }
+  .gift-player .tt-loud { flex: none; }
+  .gift-player .tt-says { grid-area: says; }
+  .gift-player .melody { grid-area: keys; gap: 0.3rem; padding: 0; }
+  .gift-player .melody p { font-size: 0.92rem; }
+  .gift-player .melody-acts { gap: 0 0.7rem; }
+}
 @media (max-width: 23rem) {
-  .melody { grid-template-columns: 2.9rem minmax(0, 1fr); gap: 0.35rem 0.7rem; padding: 0.75rem 0.8rem; }
-  .melody-acts { gap: 0.3rem 0.55rem; }
-  .melody-acts .btn { gap: 0.3rem; padding: 0 0.7rem 0 0.55rem; font-size: 0.86rem; }
-  .melody-acts .link { font-size: 0.84rem; }
+  .gift-player .tt { grid-template: "deck name" auto "deck keys" 1fr "seek seek" auto "set set" auto "says says" auto / 6.1rem minmax(0, 1fr); gap: 0.2rem 0.5rem; }
+  .gift-player[data-spot="true"] .tt { grid-template: "deck name name" auto "deck keys keys" 1fr "seek seek set" auto "says says says" auto / 6.1rem minmax(0, 1fr) auto; }
+  .gift-player .tt-keys { gap: 0.05rem; }
+  .gift-player .tt-play { width: 3rem; height: 3rem; }
+  .gift-player .melody-acts .btn { padding: 0 0.9rem 0 0.7rem; }
 }
-/* The card would lie over the first lines of the letter, so the letter makes room. */
-.gift:has(.melody) [data-letter-stage] { padding-top: 9.5rem; }
-.gift:has(.melody .spot-terms) [data-letter-stage] { padding-top: 13rem; }
+@media (min-width: 62rem) {
+  .gift:has(> .gift-player) {
+    grid-template: auto 1fr / minmax(0, 1fr) 23rem;
+    column-gap: clamp(1.5rem, 4vw, 3rem);
+    width: 100%;
+    max-width: 66rem;
+    margin-inline: auto;
+  }
+  .gift:has(> .gift-player) > .gift-stage { grid-area: 1 / 1 / span 2; min-height: calc(100svh - 2 * var(--round)); }
+  .gift-player { grid-area: 1 / 2; width: 100%; padding: 0.8rem; border-radius: 2.1rem; }
+  /* The portrait beside it, and the words under it. */
+  .gift:has(> .gift-player) > .gift-reveal { grid-area: 1 / 1 / span 2 / span 2; grid-template: subgrid / subgrid; gap: inherit; align-items: start; }
+  .gift-reveal > :first-child { grid-area: 1 / 1 / span 2; }
+  .gift:has(> .gift-player) .gift-words { grid-area: 2 / 2; }
+}
+/* On a low screen the deck gives way, so that all of the player is on it at once. */
+@media (min-width: 62rem) and (max-height: 45rem) {
+  .gift-player .tt-deck { width: 76%; margin-inline: auto; }
+  .gift-player .tt-front { gap: 0.25rem; padding-top: 0.5rem; }
+}
 /* Trying it out before sending it, the way back is up there too. */
-@media (max-width: 78rem) {
-  .gift-back + .gift .gift-music:is(:has(.melody), [data-spot="true"]) { top: 4.6rem; }
-  .gift-back + .gift:has(.spot-dock) { padding-top: 14.4rem; }
-  .gift-back + .gift:has(.melody) [data-letter-stage] { padding-top: 13.2rem; }
-  .gift-back + .gift:has(.melody .spot-terms) [data-letter-stage] { padding-top: 16.7rem; }
+@media (max-width: 84rem) {
+  .gift-back + .gift:has(> .gift-player) { padding-top: 4.6rem; }
 }
-.gift[data-music="true"] .gift-words .tt { box-shadow: none; background: none; padding: 0; }
+.gift-back + .gift:has(> .gift-player) > .gift-reveal { padding-top: 0; }

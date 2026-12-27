@@ -6,7 +6,7 @@
 import { after, afterEach, before, test } from "node:test";
 import assert from "node:assert/strict";
 import { DESKTOP, PHONE, PLAY, RAMP, license, openChrome, openSite, uniquePhoto } from "./harness.mjs";
-import { WIDTHS, byThrees, crowd, crowded, deck, keep, listening, overflow, pitch, playing, sound } from "./people.mjs";
+import { WIDTHS, byThrees, crowd, crowded, deck, keep, listening, misplaced, overflow, pitch, playing, sound } from "./people.mjs";
 
 let site, chrome, mine;
 const { visitor, leave } = crowd(() => chrome);
@@ -67,7 +67,7 @@ const toPortrait = async (page) => {
   await page.getByRole("button", { name: "Turn to your portrait" }).click({ timeout: 20000 });
   await page.waitForFunction(() => document.querySelector(".gift")?.dataset.phase === "portrait", null, { timeout: 20000 });
 };
-const at = (page, state) => page.locator(`.gift-music[data-at="${state}"]`).waitFor({ timeout: 15000 });
+const at = (page, state) => page.locator(`.gift-player[data-at="${state}"]`).waitFor({ timeout: 15000 });
 
 const songOf = (gift) => `/api/gift/${gift.token}/music`;
 
@@ -76,7 +76,7 @@ test("it begins with the letter, not before, and goes on over the portrait", asy
   const her = await given(gift, PHONE, { more: { reducedMotion: "no-preference" } });
   await her.page.waitForTimeout(600);
   assert.deepEqual(her.asked.filter((p) => p.includes("music")), [], "nothing is even fetched until it is opened");
-  assert.equal(await her.page.locator(".gift-music").count(), 0);
+  assert.equal(await her.page.locator(".gift-player").count(), 0);
   await toLetter(her.page);
   await at(her.page, "playing");
   assert.deepEqual(await playing(her.page), [songOf(gift)]);
@@ -85,17 +85,12 @@ test("it begins with the letter, not before, and goes on over the portrait", asy
   await her.page.waitForTimeout(1200);
   await toPortrait(her.page);
   assert.equal((await playing(her.page)).length, 1, "the same one, still playing");
-  await her.page.locator(".gift-words .tt").scrollIntoViewIfNeeded();
+  await her.page.locator(".gift-player .tt").scrollIntoViewIfNeeded();
   await her.page.waitForTimeout(700);
   keep("gift-portrait-playing", await her.page.screenshot());
   assert.equal((await deck(her.page)).arm, "down");
-  // The little record steps aside for the big one, so as not to lie on the letter, and comes back.
-  const little = her.page.locator(".melody-mark");
-  await little.waitFor({ state: "hidden" });
-  await her.page.locator(".gift-words p").first().evaluate((e) => e.scrollIntoView({ block: "end" }));
-  await little.waitFor();
-  // They are the same music.
-  await her.page.getByRole("button", { name: "Pause the music, Khat" }).click();
+  assert.deepEqual(await misplaced(her.page), []);
+  await her.page.getByRole("button", { name: "Pause", exact: true }).click();
   await at(her.page, "paused");
   assert.equal((await deck(her.page)).at, "paused");
   assert.deepEqual(await playing(her.page), []);
@@ -116,8 +111,8 @@ test("the part that was chosen is what plays: from its beginning, to its end, an
   assert.ok(Math.abs((await pitch(her.page, 9.5))[0] - 62) < 0.35);
   await toPortrait(her.page);
   assert.deepEqual([await her.page.locator(".tt-title").textContent(), await her.page.locator(".tt-line").textContent(), await her.page.locator(".tt-time").last().textContent()], ["Khat", "Navjot Ahuja", "0:10"]);
-  await her.page.locator(".gift-words .tt").scrollIntoViewIfNeeded();
-  await her.page.waitForFunction(() => { const i = document.querySelector(".gift-words .vinyl-label img"); return i.src.endsWith("/covers/khat.webp") && i.naturalWidth > 0; }, null, { timeout: 8000 });
+  await her.page.locator(".gift-player .tt").scrollIntoViewIfNeeded();
+  await her.page.waitForFunction(() => { const i = document.querySelector(".gift-player .vinyl-label img"); return i.src.endsWith("/covers/khat.webp") && i.naturalWidth > 0; }, null, { timeout: 8000 });
   keep("gift-licensed", await her.page.screenshot());
   // It runs out by itself, and stays quiet.
   await at(her.page, "ended");
@@ -155,7 +150,7 @@ test("when the leave to play a song ends, the gift goes on without it", async ()
   const her = await given(gift, DESKTOP);
   await toLetter(her.page);
   await toPortrait(her.page);
-  assert.equal(await her.page.locator(".tt, .gift-music").count(), 0);
+  assert.equal(await her.page.locator(".tt, .gift-player").count(), 0);
   assert.deepEqual(her.wrong, []);
 });
 
@@ -169,8 +164,11 @@ test("where the browser says no it asks once, and waits to be pressed", async ()
   assert.equal(await her.page.evaluate(() => window.__tries), 1, "it was tried once");
   keep("gift-blocked-phone", await her.page.screenshot());
   // The letter can still be read from its first word.
-  const [card, words] = await her.page.evaluate(() => [document.querySelector(".melody").getBoundingClientRect().bottom, document.querySelector("[data-letter-stage]").firstElementChild.getBoundingClientRect().top]);
-  assert.ok(words >= card - 1, `${words} is under ${card}`);
+  await her.page.getByRole("button", { name: "Turn to your portrait" }).waitFor({ timeout: 20000 });
+  assert.deepEqual(await misplaced(her.page), []);
+  // Going up and down the page is not pressing it.
+  for (const y of [400, -200, -400]) { await her.page.mouse.wheel(y / 10, y); await her.page.waitForTimeout(200); }
+  assert.deepEqual(await her.page.evaluate(() => [window.__tries, document.querySelector(".gift-player").dataset.at]), [1, "blocked"]);
   await her.page.getByRole("button", { name: "Tap to Play" }).click();
   await at(her.page, "playing");
   assert.equal((await playing(her.page)).length, 1);
@@ -181,10 +179,11 @@ test("where the browser says no it asks once, and waits to be pressed", async ()
   keep("gift-blocked-desktop", await him.page.screenshot());
   await him.page.getByRole("button", { name: "Not now" }).click();
   await him.page.locator(".melody").waitFor({ state: "detached" });
+  assert.equal((await deck(him.page)).arm, "rest");
   await toPortrait(him.page);
   assert.equal(await him.page.evaluate(() => window.__tries), 1, "told not now, it does not ask again");
   // Here the player is beside the portrait, and one press is enough: "not now" did not switch it off.
-  const player = him.page.locator(".gift-words .tt");
+  const player = him.page.locator(".gift-player .tt");
   assert.equal(await player.getByRole("switch", { name: "Music" }).getAttribute("aria-checked"), "true");
   await player.getByRole("button", { name: "Play", exact: true }).click();
   await at(him.page, "playing");
@@ -197,7 +196,7 @@ test("where the browser says no it asks once, and waits to be pressed", async ()
   await toPortrait(them.page);
   await them.page.getByRole("button", { name: "Open the letter again" }).click();
   await toLetter(them.page);
-  await them.page.locator(".melody-mark").waitFor();
+  await them.page.locator(".tt-play").waitFor();
   await them.page.waitForTimeout(1500);
   assert.deepEqual(await them.page.evaluate(() => [window.__tries, document.querySelectorAll(".melody").length]), [1, 0]);
 });
@@ -213,7 +212,7 @@ test("a voice comes first, and the song does not come back by itself", async () 
   await her.page.waitForFunction(() => window.__heard.playing().length === 0, null, { timeout: 20000 });
   await her.page.waitForTimeout(600);
   assert.deepEqual(await playing(her.page), [], "the voice has ended and it is quiet");
-  await her.page.getByRole("button", { name: "Play the music, Khat" }).click();
+  await her.page.getByRole("button", { name: "Play", exact: true }).click();
   await at(her.page, "playing");
   assert.equal((await playing(her.page)).length, 1);
 });
@@ -229,7 +228,7 @@ test("a sealed gift says nothing of its song, and plays nothing, until its day",
   const other = await send({ capsule: { date: day, time: "12:00", zone: "UTC" } });
   assert.doesNotMatch(await (await fetch(other.link)).text(), /Khat|Navjot|covers\/khat|\/music/);
   assert.equal((await fetch(`${other.api}/music`)).status, 423);
-  assert.equal(await her.page.locator(".gift-music, .tt").count(), 0);
+  assert.equal(await her.page.locator(".gift-player, .tt").count(), 0);
   assert.deepEqual(her.asked.filter((p) => p.endsWith("/music")), []);
   site.later(3 * 24 * 60);
   const then = await given(gift);
@@ -270,7 +269,7 @@ test("the song stops when the gift is taken back or runs out, and cannot be star
   await one.withdraw();
   await at(her.page, "trouble");
   assert.deepEqual(await playing(her.page), []);
-  await her.page.locator(".melody-mark").click();
+  await her.page.locator(".tt-play").click();
   await her.page.waitForTimeout(700);
   assert.deepEqual(await playing(her.page), []);
   assert.equal((await playing(him.page)).length, 1, "nobody else's does");
@@ -300,13 +299,16 @@ test("at every width the card and the player fit in the gift", async () => {
     await at(page, "blocked");
     const card = await page.locator(".melody").boundingBox();
     assert.ok(card.x >= 0 && card.x + card.width <= width, String(width));
-    assert.ok(card.height < 150, `${width}: ${card.height}`);
+    assert.ok(card.height < 150 && card.y >= 0 && card.y + card.height <= height, `${width}: ${card.y} and ${card.height}`);
+    await page.getByRole("button", { name: "Turn to your portrait" }).waitFor({ timeout: 20000 });
+    assert.deepEqual(await misplaced(page), [], `letter ${width}`);
     assert.equal(await overflow(page), 0, `letter ${width}`);
     assert.deepEqual(await crowded(page), [], `letter ${width}`);
     await toPortrait(page);
-    await page.locator(".gift-words .tt").scrollIntoViewIfNeeded();
+    await page.locator(".gift-player .tt").scrollIntoViewIfNeeded();
     assert.equal(await overflow(page), 0, `portrait ${width}`);
-    assert.equal(await page.locator(".melody").count(), 0, "nothing lies over the portrait");
+    assert.deepEqual(await misplaced(page), [], `portrait ${width}`);
+    assert.equal(await page.locator(".melody").count(), 1, "what there is to press has not gone away");
     assert.deepEqual(await crowded(page), [], `portrait ${width}`);
     assert.ok(Math.abs((await deck(page)).round - 1) < 0.01);
     keep(`gift-portrait-${width}`, await page.screenshot());

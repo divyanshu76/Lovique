@@ -6,13 +6,15 @@
  */
 const SCRIPT = `(() => {
   if (window.SpotifyIframeConfig?.loading) return; // as the real one does
-  const all = (window.__spot = { made: [], long: window.__spotLong ?? 12, deaf: false });
+  const all = (window.__spot = { made: [], long: window.__spotLong ?? 12, deaf: window.__spotDeaf ?? false });
   const api = { createController(seat, { uri, height }, made) {
     const heard = {}, tell = (name, data) => (heard[name] ?? []).forEach((fn) => fn({ data }));
     const frame = document.createElement("iframe");
     frame.srcdoc = "<body style='margin:0;background:#1ed760;font:16px sans-serif'>" + uri + "</body>";
     frame.style.cssText = "width:100%;height:" + height + "px";
     frame.title = "Spotify";
+    frame.loading = "lazy"; // as the real one is: it is not fetched until it is near the screen
+    const near = () => { const r = frame.getBoundingClientRect(); return frame.loading === "eager" || (r.height > 0 && r.top < innerHeight && r.bottom > 0); };
     const me = { uri, frame, at: 0, on: false, calls: [], gone: false };
     let clock = 0, since = 0;
     const where = () => (me.on ? me.at + performance.now() - since : me.at);
@@ -37,7 +39,7 @@ const SCRIPT = `(() => {
       seek: does("seek", (s) => { me.at = s * 1000; since = performance.now(); if (me.on) say(); }),
       destroy: does("destroy", () => { halt(); me.gone = true; frame.remove(); }),
     });
-    setTimeout(() => tell("ready", {}), 60);
+    const come = setInterval(() => { if (!near()) return; clearInterval(come); tell("ready", {}); }, 60);
   } };
   window.onSpotifyIframeApiReady?.(api);
 })();`;

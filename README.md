@@ -308,8 +308,10 @@ because Vercel refuses any request over 4.5 MB and the photograph is in the same
 never plays by itself.
 
 **A song**, on a record player, that begins as the letter opens. That is a press, so most
-browsers allow it; one that does not is asked once, and a card waits to be pressed instead. A
-voice stops the song, and the song does not come back by itself. A song that Spotify plays always waits to be pressed. If the gift is taken back or runs
+browsers allow it; one that does not is asked once, and *Tap to Play* waits on the player instead. The
+player has a place of its own in the page, beside the letter and the portrait or over them on a phone, and
+stays there. Nothing is begun by scrolling, or by what is on the screen. A
+voice stops the song, and the song does not come back by itself. If the gift is taken back or runs
 out while it plays, it stops within ten seconds. More under
 [The songs](#the-songs).
 
@@ -338,7 +340,7 @@ Where a gift is in its life is worked out on every request and never stored:
 | the photograph | `p/<random>` in a private bucket | nobody directly; only through a route that re-checks the token, the expiry and the passcode on every request |
 | the voice | `p/voice/<random>` | the same |
 | the part chosen of a song from the sender's device | `music/gift/<random>` | the same. The rest of the song, and what was written inside the file, are never sent |
-| one of the eleven songs, played by Spotify | nowhere here. The record has its name and Spotify's number for it | Spotify plays it to whoever presses play |
+| one of the eleven songs, played by Spotify | nowhere here. The record has its name and Spotify's number for it | Spotify plays it to whoever presses play or opens the letter |
 | one of the eleven songs, once there is leave to play it from here | `songs/<id>/` in a second private bucket, which the site can only read | up to 60 seconds at a time, anyone in the countries it covers, while the agreement lasts. The whole of it and the agreement, nobody |
 | the record | `g/<token>.json` | nobody directly; hashes only, never a passcode or a manage key. The letter and the hidden message are in it as they were written |
 | photograph, voice and record, if it is sealed | `capsule/photo`, `capsule/voice`, `capsule/gift` | the same, and not before the day |
@@ -407,11 +409,15 @@ the keys are LOVIQUE's, and do only what Spotify's player reports of itself
 - The card has to be in sight, as Spotify makes it, with nothing over it. That is a condition of
   [its terms](https://developer.spotify.com/personal/documentation/embeds/terms), so do not hide it, crop it or
   restyle it. The same terms do not allow it for commercial purposes: ask Spotify before charging for a gift.
-- Nothing is loaded from Spotify before somebody presses play, and then it is not told the gift's address.
+- Nothing is loaded from Spotify before somebody presses play or opens a letter with such a song in it. The sealed
+  envelope says so under the button. Spotify is not told the gift's address.
   What visitors have to be told is at `/privacy`.
 - The keys work through [Spotify's script](https://developer.spotify.com/documentation/embeds/references/iframe-api),
-  which runs in the page itself once play is pressed. So from then on the page trusts Spotify as it trusts its own
+  which runs in the page itself once the song is asked for. So from then on the page trusts Spotify as it trusts its own
   code. It cannot be shut in a sandboxed frame without losing sign-in, and there is no other published way.
+- Its script marks the card's frame `loading="lazy"`, so off the screen it would not come until somebody scrolled to
+  it, and the song would begin as they did. `spotify.ts` asks for it at once. The card is also never moved in the
+  page, since a frame that is moved begins again.
 - `npm run songs:check` asks whether Spotify still has each of them.
 
 YouTube was tried as well. It plays the whole song, but only with its video on the screen, and its rules do not

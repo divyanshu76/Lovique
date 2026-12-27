@@ -47,6 +47,7 @@ export class MusicSound extends Sound<MusicState> {
   deck = (still: boolean) => {
     this.decks++;
     this.still = still;
+    if (still) this.move.takes = 0;
     return () => void this.decks--;
   };
 
@@ -81,9 +82,9 @@ export class MusicSound extends Sound<MusicState> {
     const from = was.at === "playing" && this.audio ? this.audio.currentTime : was.seconds;
     if (seconds !== was.seconds && Math.abs(seconds - from) > 0.3) this.send(to, this.armIn(was), TAKES.hop);
   }
-  /** Until the needle is down. Not for a song that begins by itself, which nobody is watching for. */
+  /** Until the needle is down. One that begins with the letter has its record player put there by the same press. */
   protected lead(unasked: boolean) {
-    return unasked || !this.decks ? 0 : this.move.began + this.move.takes - performance.now();
+    return !unasked && !this.decks ? 0 : this.move.began + this.move.takes - performance.now();
   }
 
   /** Once, as the letter opens. If the browser says no, it is not asked again. */
@@ -95,7 +96,7 @@ export class MusicSound extends Sound<MusicState> {
   later = () => {
     if (this.state.at !== "blocked") return;
     this.notNow = true;
-    this.say({ at: "paused", seconds: 0 });
+    this.say({ at: "idle", seconds: 0 });
   };
 
   /** Quiet, the arm back on its rest, and the song at its beginning. */
@@ -169,9 +170,8 @@ export class MusicSound extends Sound<MusicState> {
  * A song that Spotify plays, on a card of its own that is always in sight.
  *
  * The record, the arm and the keys are the same, and follow what Spotify's
- * player says of itself. Two things differ. It never begins by itself, since
- * until somebody asks for it Spotify is not to be told that anybody is here.
- * And the first note does not wait for the needle: that is for Spotify to say.
+ * player says of itself. One thing differs: the first note does not wait for the
+ * needle, since when it comes is for Spotify to say.
  *
  * Which part of it is played can be changed while it is on, since the card would
  * otherwise have to come again. `choosing` is for whoever has yet to choose one:
@@ -204,10 +204,6 @@ export class SpotifySound extends MusicSound {
       if (this.place === place) this.place = null;
     };
   };
-  /** Whether there is a card to be seen. */
-  get out() {
-    return this.audio !== null;
-  }
 
   protected tape() {
     const tape = new SpotifyTape(this.song, () => this.place, this.state.part);
@@ -233,16 +229,6 @@ export class SpotifySound extends MusicSound {
   protected lead() {
     return 0;
   }
-
-  begin = () => {
-    if (this.state.at === "idle" && !this.notNow && this.state.on) this.say({ at: "blocked" });
-  };
-
-  /** Stopped, and the card put away until it is asked for again. */
-  away = () => {
-    this.notNow = true;
-    this.reset();
-  };
 
   protected async wrong(name: string) {
     if (this.state.at === "trouble") return;

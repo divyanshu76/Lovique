@@ -7,7 +7,7 @@
 import { after, afterEach, before, test } from "node:test";
 import assert from "node:assert/strict";
 import { DESKTOP, PHONE, license, openChrome, openSite, uniquePhoto, wrap } from "./harness.mjs";
-import { WIDTHS, byThrees, crowd, crowded, deck, keep, listening, overflow, playing, sound } from "./people.mjs";
+import { WIDTHS, byThrees, crowd, crowded, deck, keep, listening, misplaced, overflow, playing, sound } from "./people.mjs";
 import { cards, spotify, uncovered } from "./spotify.mjs";
 
 let site, chrome, photo;
@@ -30,8 +30,8 @@ afterEach(async () => {
 const KHAT = "3gixnmepHSsyAuho34rprN";
 const MOVING = { reducedMotion: "no-preference" };
 const by = (page, role, name) => page.getByRole(role, { name, exact: typeof name === "string" });
-const at = (page, state) => page.waitForFunction((s) => (document.querySelector(".tt") ?? document.querySelector(".gift-music"))?.dataset.at === s, state, { timeout: 15000 });
-const shows = (page, state) => page.locator(`.gift-music[data-at="${state}"]`).waitFor({ timeout: 15000 });
+const at = (page, state) => page.waitForFunction((s) => document.querySelector(".tt")?.dataset.at === s, state, { timeout: 15000 });
+const shows = (page, state) => page.locator(`.gift-player[data-at="${state}"]`).waitFor({ timeout: 15000 });
 
 async function atShelf(shape, more, how) {
   const v = await visitor(shape, more);
@@ -155,12 +155,11 @@ test("it is chosen, sent by name, and tried out before that with the way back in
   const back = by(page, "button", "Back to wrapping");
   await by(page, "button", "Open it yourself").click();
   await toLetter(page);
-  await by(page, "button", "Tap to Play").waitFor();
   await back.click({ trial: true, timeout: 3000 });
-  await by(page, "button", "Tap to Play").click();
   await shows(page, "playing");
   await page.waitForTimeout(700);
   assert.equal(await uncovered(page), "");
+  assert.deepEqual(await misplaced(page), []);
   await back.click({ timeout: 3000 });
   await page.waitForFunction(() => window.__spot.made.every((c) => !c.on));
 
@@ -214,7 +213,6 @@ test("a part of it is chosen, and that is what is heard before it is sent and af
 
   const her = await given({ link: `${site.base}/gift/${token}` });
   await toLetter(her.page);
-  await by(her.page, "button", "Tap to Play").click();
   await shows(her.page, "playing");
   assert.deepEqual((await cards(her.page))[0].calls, ["play", "seek 4"]);
   await shows(her.page, "ended");
@@ -248,7 +246,6 @@ test("of the whole song it is up to a minute from anywhere, and whoever has only
   const [has, not] = [await given(gift, DESKTOP, { long: 200.4 }), await given(gift, PHONE, { long: 12 })];
   for (const { page: p } of [has, not]) {
     await toLetter(p);
-    await by(p, "button", "Tap to Play").click();
     await shows(p, "playing");
   }
   assert.deepEqual([(await cards(has.page))[0].calls, (await cards(not.page))[0].calls], [["play", "seek 95"], ["play", "seek 95", "seek 0"]]);
@@ -256,22 +253,25 @@ test("of the whole song it is up to a minute from anywhere, and whoever has only
   assert.equal((await cards(has.page))[0].on, true);
 });
 
-test("whoever is given it is asked first, sees Spotify's card for as long as it plays, and Spotify is not told of the gift", async () => {
+test("it begins as the letter is opened, with nothing else touched, and one player shows it from then on", async () => {
   const gift = await send({ voice: true });
   const { page, spot, asked, wrong } = await given(gift, PHONE, { more: MOVING });
+  await page.waitForTimeout(700);
+  assert.deepEqual([spot.length, await page.locator(".tt").count()], [0, 0], "nothing is asked of Spotify before");
+  await page.getByText("It opens with a song, played by Spotify. By opening it, you agree to").waitFor();
   await toLetter(page);
-  await shows(page, "blocked");
-  await page.getByText("It plays on Spotify. By playing it, you agree to").waitFor();
-  await by(page, "button", "Turn to your portrait").waitFor({ timeout: 20000 });
-  assert.deepEqual([spot.length, await cards(page)], [0, []]);
-  await by(page, "button", "Tap to Play").click();
+  await page.waitForFunction(() => document.querySelector(".tt-arm")?.dataset.arm === "down", null, { timeout: 1500 });
   await shows(page, "playing");
+  assert.equal(await page.evaluate(() => document.querySelector(".gift").dataset.phase), "opening", "before there is a letter to read");
+  assert.equal(await page.evaluate(() => scrollY), 0);
+  await page.evaluate(() => (window.__spot.long = 60));
   await page.waitForTimeout(700);
   assert.equal(await uncovered(page), "");
+  await by(page, "button", "Turn to your portrait").waitFor({ timeout: 20000 });
+  assert.deepEqual(await misplaced(page), []);
   keep("spotify-letter", await page.screenshot());
   assert.ok(spot.length > 0 && spot.every(({ url, from }) => !url.includes(gift.token) && !from.includes(gift.token)), JSON.stringify(spot));
   assert.ok(!asked.includes(`/api/gift/${gift.token}/music`));
-  await page.evaluate(() => (window.__spot.long = 60));
 
   // The voice quiets it, and it does not come back by itself.
   await page.locator(".gift-voice").getByRole("button", { name: /Play|Listen/ }).first().click();
@@ -280,22 +280,101 @@ test("whoever is given it is asked first, sees Spotify's card for as long as it 
   await page.waitForFunction(() => window.__heard.playing().length === 0, null, { timeout: 20000 });
   await page.waitForTimeout(500);
   assert.equal((await cards(page))[0].on, false);
-  await by(page, "button", "Play the music, Khat").click();
+  await by(page, "button", "Play").click();
   await shows(page, "playing");
 
   await toPortrait(page);
   assert.deepEqual((await cards(page)).map((c) => c.on), [true], "the same one, still playing");
-  await page.locator(".gift-words .tt").scrollIntoViewIfNeeded();
-  await page.waitForTimeout(500);
   assert.equal(await uncovered(page), "");
-  assert.equal((await deck(page)).at, "playing");
+  assert.deepEqual(await misplaced(page), []);
   keep("spotify-portrait", await page.screenshot());
-  await by(page, "button", "Stop the music and put it away").click();
-  await page.locator(".spot-dock").waitFor({ state: "detached" });
-  assert.deepEqual((await cards(page)).map((c) => [c.on, c.gone]), [[false, true]]);
-  await page.locator(".tt-play").click();
-  await page.waitForFunction(() => window.__spot.made[1]?.on);
+  await by(page, "button", "Stop").click();
+  await page.waitForFunction(() => !window.__spot.made[0].on && document.querySelector(".tt-arm").dataset.arm === "rest");
+  // Opened again, it is as it was left.
+  await by(page, "button", "Open the letter again").click();
+  await toLetter(page);
+  await page.waitForTimeout(1200);
+  assert.deepEqual([await cards(page).then((all) => all.some((c) => c.on)), await page.locator(".gift-player").getAttribute("data-at")], [false, "idle"]);
   assert.deepEqual(wrong, []);
+});
+
+test("scrolling is only scrolling: it does not begin the song, or begin it again, or move the player", async () => {
+  const gift = await send();
+  // The card comes while the player is off the screen, where Spotify's frame would wait to be scrolled to.
+  const far = await given(gift, { ...PHONE, viewport: { width: 375, height: 667 } }, { slow: 700 });
+  await toLetter(far.page);
+  await far.page.evaluate(() => { document.querySelector(".gift").style.marginBottom = "1500px"; scrollTo({ top: 1400, behavior: "instant" }); });
+  await shows(far.page, "playing");
+  assert.ok((await far.page.evaluate(() => document.querySelector(".spot-seat iframe").getBoundingClientRect().bottom)) < 0, "nobody scrolled back to it");
+
+  for (const shape of [PHONE, DESKTOP]) {
+    const { page } = await given(gift, shape);
+    await toLetter(page);
+    await shows(page, "playing");
+    await page.evaluate(() => (window.__spot.long = 90));
+    await toPortrait(page);
+    const stands = () => page.evaluate(() => { const r = document.querySelector(".gift-player").getBoundingClientRect(); return [r.left + scrollX, r.top + scrollY, r.width, r.height].map(Math.round); });
+    const roam = async () => {
+      for (const [x, y] of [[0, 500], [120, 0], [0, 400], [-120, -300], [0, -900]]) { await page.mouse.wheel(x, y); await page.waitForTimeout(150); }
+    };
+    const [where, before] = [await stands(), await cards(page)];
+    await roam();
+    assert.deepEqual([await stands(), await cards(page)], [where, before]);
+    await by(page, "button", "Pause").click();
+    await shows(page, "paused");
+    const quiet = await cards(page);
+    await roam();
+    await page.waitForTimeout(400);
+    assert.deepEqual([await cards(page), await page.locator(".gift-player").getAttribute("data-at")], [quiet, "paused"]);
+    await page.context().close();
+  }
+});
+
+test("the record turns while Spotify is heard and at no other time, and goes on from where it stood", async () => {
+  const { page } = await given(await send(), DESKTOP, { more: MOVING, slow: 900 });
+  const turns = async () => { const a = (await deck(page)).turned; await page.waitForTimeout(250); return Math.abs((await deck(page)).turned - a) > 0.5; };
+  await toLetter(page);
+  await shows(page, "loading");
+  assert.equal(await turns(), false, "there is no sound yet");
+  await shows(page, "playing");
+  await page.evaluate(() => (window.__spot.long = 60));
+  assert.equal(await turns(), true);
+  await page.waitForTimeout(1500);
+  await by(page, "button", "Pause").click();
+  await page.waitForFunction(() => !window.__spot.made[0].on);
+  await page.waitForTimeout(900);
+  const stood = await deck(page);
+  assert.deepEqual([await turns(), stood.arm], [false, "down"]);
+  await by(page, "button", "Play").click();
+  await shows(page, "playing");
+  const goes = await deck(page), on = ((goes.turned - stood.turned) % 360 + 360) % 360;
+  assert.ok(on < 90, `it went on by ${on}`);
+  assert.deepEqual((await cards(page)).map(({ calls }) => calls), [["play", "pause", "resume"]]);
+  await by(page, "button", "Stop").click();
+  await page.waitForFunction(() => document.querySelector(".tt-arm").dataset.arm === "rest", null, { timeout: 1500 });
+  await page.waitForTimeout(900);
+  assert.deepEqual([await turns(), (await cards(page))[0].on], [false, false]);
+});
+
+test("where the browser will not let Spotify begin, there is one thing to press, in sight, and it plays", async () => {
+  const gift = await send();
+  for (const shape of [{ ...PHONE, viewport: { width: 320, height: 568 } }, DESKTOP]) {
+    const { page, ctx } = await visitor(shape).then(async (v) => { await spotify(v.ctx); await v.ctx.addInitScript(() => (window.__spotDeaf = true)); await v.page.goto(gift.link); return v; });
+    await toLetter(page);
+    await shows(page, "blocked");
+    const tap = await by(page, "button", "Tap to Play").boundingBox(), { height } = page.viewportSize();
+    assert.ok(tap.y > 0 && tap.y + tap.height < height && tap.height >= 44, JSON.stringify(tap));
+    assert.equal((await deck(page)).arm, "rest");
+    assert.deepEqual(await crowded(page), []);
+    keep(`spotify-blocked-${page.viewportSize().width}`, await page.screenshot());
+    await page.mouse.wheel(0, 300);
+    await page.waitForTimeout(400);
+    assert.equal(await page.locator(".gift-player").getAttribute("data-at"), "blocked");
+    await page.evaluate(() => (window.__spot.deaf = false));
+    await by(page, "button", "Tap to Play").click();
+    await shows(page, "playing");
+    await ctx.close();
+  }
 });
 
 test("before its day and behind its passcode nothing is said of it, and it goes when the gift goes", async () => {
@@ -305,20 +384,23 @@ test("before its day and behind its passcode nothing is said of it, and it goes 
   const [her, him] = [await given(one, DESKTOP), await given(two, DESKTOP)];
   for (const { page } of [her, him]) {
     await toLetter(page);
-    await by(page, "button", "Tap to Play").click();
     await shows(page, "playing");
     await page.evaluate(() => (window.__spot.long = 90));
   }
   await one.withdraw();
   await her.page.waitForFunction(() => window.__spot.made.every((c) => c.gone && !c.on), null, { timeout: 15000 });
-  assert.equal(await her.page.locator(".spot-seat").count(), 0);
+  assert.equal(await her.page.locator(".spot-seat iframe").count(), 0);
+  await her.page.getByText("The song is no longer here.").waitFor();
+  await her.page.locator(".tt-play").click();
+  await her.page.waitForTimeout(500);
+  assert.equal((await cards(her.page)).some((c) => c.on), false, "and cannot be started again");
   assert.equal((await cards(him.page))[0].on, true, "nobody else's does");
   site.later(minutes + 61);
   await him.page.waitForFunction(() => window.__spot.made.every((c) => c.gone && !c.on), null, { timeout: 15000 });
   site.later(minutes + 3 * 24 * 60);
   const then = await given(shut);
   await toLetter(then.page);
-  await by(then.page, "button", "Tap to Play").waitFor();
+  await shows(then.page, "playing");
   site.later(minutes);
 });
 
@@ -363,21 +445,16 @@ test("at every width the card and the player are in sight, whole and apart", asy
     const shape = width < 700 ? { ...PHONE, viewport: { width, height } } : { viewport: { width, height } };
     const { page } = await given(gift, shape);
     await toLetter(page);
-    await shows(page, "blocked");
-    await by(page, "button", "Turn to your portrait").waitFor({ timeout: 20000 });
-    const [ask, words] = await page.evaluate(() => [document.querySelector(".melody").getBoundingClientRect().bottom, document.querySelector("[data-letter-stage]").firstElementChild.getBoundingClientRect().top]);
-    assert.ok(words >= ask - 1, `${width}: ${words} is under ${ask}`);
-    await by(page, "button", "Tap to Play").click();
     await shows(page, "playing");
     await page.evaluate(() => (window.__spot.long = 60));
+    await by(page, "button", "Turn to your portrait").waitFor({ timeout: 20000 });
+    assert.deepEqual(await misplaced(page), [], `letter ${width}`);
+    assert.equal(await uncovered(page), "", `letter ${width}`);
+    keep(`spotify-letter-${width}`, await page.screenshot());
     await toPortrait(page);
-    await page.evaluate(() => scrollTo(0, 0));
     await page.waitForTimeout(500);
-    const under = await page.evaluate(() => {
-      const d = document.querySelector(".spot-dock").getBoundingClientRect();
-      return [...document.querySelectorAll(".gift-words p, .stage-wrap")].filter((e) => { const r = e.getBoundingClientRect(); return r.left < d.right && r.right > d.left && r.top < d.bottom - 1 && r.bottom > d.top; }).map((e) => e.textContent || e.className);
-    });
-    assert.deepEqual(under, [], `${width}`);
+    assert.deepEqual(await misplaced(page), [], `gift ${width}`);
+    assert.deepEqual(await crowded(page), [], `gift ${width}`);
     assert.equal(await uncovered(page), "", `gift ${width}`);
     assert.equal(await overflow(page), 0, `gift ${width}`);
     keep(`spotify-gift-${width}`, await page.screenshot());

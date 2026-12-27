@@ -502,7 +502,7 @@ test("only Use This Song chooses one; every other way out leaves things as they 
   // What the sender opens to try is what will be opened, and it is that part.
   await page.getByRole("button", { name: /Open it yourself/ }).click();
   await by(page, "button", "Tap to open your letter").click();
-  await page.locator('.gift-music[data-at="playing"]').waitFor();
+  await page.locator('.gift-player[data-at="playing"]').waitFor();
   assert.equal((await playing(page)).length, 1);
   assert.ok(Math.abs((await pitch(page, 1))[0] - 51) < 0.35);
   await page.locator(".gift-back button, button.gift-back").first().click();
